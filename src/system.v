@@ -153,7 +153,6 @@ module system (
 		 input clk_pixel,
 		 output reg [5:0] VGA_R, VGA_G, VGA_B,
 		 output wire      VGA_HSYNC, VGA_VSYNC, VGA_hblnk,
-		 output           VGA_vmode480, // = v240[2]: selects VGA_SG's own 480-line vs. 400-line vertical timing, exposed so the HDMI encoder's self-generated raster (hdmi.sv) can stay in lockstep with it
 		 output frame_on,
 		 input BTN_RESET,	// Reset
 		 input BTN_NMI,		// NMI
@@ -280,8 +279,9 @@ module system (
 	wire [9:0]vcount;
 	assign VGA_HSYNC = raw_hsync;
 	assign VGA_VSYNC = raw_vsync;
-	assign VGA_hblnk = raw_hblnk || raw_vblnk;
-	assign VGA_vmode480 = v240[2];
+	// HDMI DE always spans 480 lines (see VGA_SG below); in text mode
+	// lines 400..479 are internal vblank, so their RGB is already black.
+	assign VGA_hblnk = raw_hblnk || (vcount >= 10'd480);
 	reg [3:0]vga_hrzpan = 0;
 	wire [3:0]vga_hrzpan_req;
 	wire [9:0]hcount_pan = hcount + vga_hrzpan - 10'd17;
@@ -1051,24 +1051,36 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 
 	VGA_SG VGA 
 	(
-		.tc_hsblnk(10'd639), 
-		.tc_hssync(10'd655+10'd19), 	// +17 for hrz panning
-		.tc_hesync(10'd751+10'd19), 	// +17 for hrz panning
-		.tc_heblnk(10'd799), 
-		.hcount(hcount), 
-		.hsync(raw_hsync), 
-		.hblnk(raw_hblnk), 
-		// REVERTED: forcing a fixed 525-line/60Hz raster here desynced the
-		// SDRAM frame-fetch state machine (vga_ddr_row_count / s_vga_endframe,
-		// reset off VGA_VSYNC_mctr2) from the actual displayed raster, since
-		// VGA_HSYNC/VGA_VSYNC/VGA_hblnk drive the HDMI TMDS encoders directly
-		// with no resync FIFO in between (see Next186_SoC.v: svo_tmds is fed
-		// straight from these signals). Restored the original mode-dependent
-		// timing, matching the proven Tang Nano 9K reference design.
-		.tc_vsblnk(v240[2] ? 10'd479 : 10'd399), 
-		.tc_vssync(v240[2] ? 10'd489 : 10'd411), 
-		.tc_vesync(v240[2] ? 10'd491 : 10'd413), 
-		.tc_veblnk(v240[2] ? 10'd520 : 10'd446), 
+		// Output is always standard VESA/CEA 640x480@60 (VIC 1: 800x525,
+		// h porches 16/96/48, v porches 10/2/33). Text mode used to run a
+		// 640x400 raster with 447 total lines (~70 Hz) and graphics 521
+		// lines; LCD scaler boards lock their panel timing to the input
+		// frame rate and broke up into vertical bands at 70 Hz (even their
+		// own OSD), while 50/60 Hz cores were fine on the same panel.
+		//
+		// hsync no longer carries the +19 pixel-pipeline offset from the
+		// 9K design: here DE and sync are both delayed together by
+		// Next186_SoC.v's de_sft/hsync_sft, so the extra +19 put the sync
+		// 19 px late relative to DE (porches 34/96/30 instead of 16/96/48).
+		//
+		// Only tc_vsblnk still depends on the mode: in text mode the
+		// internal vertical blank stays at line 400, so nothing pops the
+		// video FIFO for lines 400..479 and the SDRAM prefetch stays in step
+		// (forcing 480 active lines there is what desynced the fetch state
+		// machine in an earlier attempt). Those 80 lines are plain black,
+		// and VGA_hblnk below extends the HDMI DE over them so the sink
+		// still sees a full 480-line frame.
+		.tc_hsblnk(10'd639),
+		.tc_hssync(10'd656),
+		.tc_hesync(10'd752),
+		.tc_heblnk(10'd799),
+		.hcount(hcount),
+		.hsync(raw_hsync),
+		.hblnk(raw_hblnk),
+		.tc_vsblnk(v240[2] ? 10'd479 : 10'd399),
+		.tc_vssync(10'd489),
+		.tc_vesync(10'd491),
+		.tc_veblnk(10'd524),
 		.vcount(vcount), 
 		.vsync(raw_vsync), 
 		.vblnk(raw_vblnk), 

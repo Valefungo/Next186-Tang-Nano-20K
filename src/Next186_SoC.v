@@ -163,7 +163,7 @@ wire breset = por_reset;
 wire resetn = !por_reset;
 wire clk_pixel = clk_p;
 wire [5:0] rout_sys, gout_sys, bout_sys;
-wire hsync_ns, vsync_ns, hblnk_ns, vmode480_sys;
+wire hsync_ns, vsync_ns, hblnk_ns;
 wire [7:0] led;
 
 // -------------------------------------------------------------------------
@@ -237,7 +237,6 @@ hdmi_next186_wrapper u_hdmi (
     .clk_pixel(clk_pixel),
     .clk_audio(clk27M),
     .reset(serdes_reset),
-    .vmode480(vmode480_sys),
     .hsync_ext(out_hsync),
     .vsync_ext(out_vsync),
     .de_ext(out_de),
@@ -297,7 +296,6 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 		.VGA_HSYNC(hsync_ns),
 		.VGA_VSYNC(vsync_ns),
 		.VGA_hblnk(hblnk_ns),
-		.VGA_vmode480(vmode480_sys),
 		.LED(led),
 		.BTN_RESET(breset),
 		.BTN_NMI(1'b0), // (!freeze_btn),
