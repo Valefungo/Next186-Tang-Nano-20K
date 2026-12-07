@@ -20,12 +20,6 @@ IO_PORT "BTN[0]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
 IO_LOC  "BTN[1]" 87;
 IO_PORT "BTN[1]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
 
-// --- SD Card DAT1/DAT2 Pull-Ups ---
-IO_LOC  "spi_pup[0]" 80;
-IO_PORT "spi_pup[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
-IO_LOC  "spi_pup[1]" 85;
-IO_PORT "spi_pup[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
-
 // --- UART (COM1) ---
 IO_LOC  "usart_tx" 69;
 IO_PORT "usart_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
@@ -59,16 +53,21 @@ IO_PORT "tmds_d_p[1]" PULL_MODE=NONE DRIVE=8;
 IO_LOC  "tmds_d_p[2]" 39,40;
 IO_PORT "tmds_d_p[2]" PULL_MODE=NONE DRIVE=8;
 
-// --- Onboard MicroSD Card Slot (SPI Mode) ---
-// Native TF pins: sd_clk=83, sd_cmd=82(MOSI), sd_dat0=84(MISO), sd_dat3=81(CSn)
-IO_LOC  "spi_clk"  83;
-IO_PORT "spi_clk"  IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
-IO_LOC  "spi_mosi" 82;
-IO_PORT "spi_mosi" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
-IO_LOC  "spi_miso" 84;
-IO_PORT "spi_miso" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
-IO_LOC  "mmc_ncs"  81;
-IO_PORT "mmc_ncs"  IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+// --- Onboard MicroSD Card Slot (native 4-bit SD mode, shared sd_card.v/sd_rw.v) ---
+// Same physical pins as the sibling MiSTle-Dev cores on this board, see
+// A2600Nano/src/tang/nano20k/a2600_top_tn20k.cst for the matching layout.
+IO_LOC  "sd_clk"    83;
+IO_PORT "sd_clk"    IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "sd_cmd"    82;
+IO_PORT "sd_cmd"    IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "sd_dat[0]" 84;
+IO_PORT "sd_dat[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "sd_dat[1]" 85;
+IO_PORT "sd_dat[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "sd_dat[2]" 80;
+IO_PORT "sd_dat[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "sd_dat[3]" 81;
+IO_PORT "sd_dat[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
 
 // --- Onboard LEDs (6x, Active-Low) ---
 IO_LOC  "LED[5]" 20;

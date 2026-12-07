@@ -26,16 +26,14 @@ module Next186_SoC(
 	output wire         O_sdram_cke,
 	output wire [3:0]   O_sdram_dqm,
 
-// SPI
+// SD card (native 4-bit mode, shared MiSTle-Dev sd_card.v/sd_rw.v)
 	//output flash_ncs,		// active low
 	//output rtc_cs,			// active high
 	//input mmc_ncd,			// low when card present
 	//input mmc_wp,  		// high on write protect
-	output mmc_ncs,		// SD-CARD active low
-	output spi_clk,
-	input spi_miso,
-	output spi_mosi,
-	output [1:0] spi_pup,
+	output      sd_clk,
+	inout       sd_cmd,
+	inout [3:0] sd_dat,
 	
 // PS2
 	//inout ps2_mouse_dat,
@@ -100,8 +98,7 @@ module Next186_SoC(
 	wire spi_activity;
 
 
-	assign ram_cs = 1'b0; 		//// 
-	assign spi_pup = 2'b11;		////
+	assign ram_cs = 1'b0; 		////
 	assign ps2iec_sel = 1'b0;	// ps2 active
 	assign flash_ncs = 1'b1;	// flash inactive
 	assign rtc_cs = 1'b0;		// rtc inactive
@@ -347,10 +344,9 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 		.O_sdram_cke(O_sdram_cke),
 		.O_sdram_dqm(O_sdram_dqm),
 
-		.SD_n_CS(mmc_ncs),
-		.SD_DI(spi_mosi),
-		.SD_CK(spi_clk),
-		.SD_DO(spi_miso),
+		.sd_clk(sd_clk),
+		.sd_cmd(sd_cmd),
+		.sd_dat(sd_dat),
 		.AUD_L(sigma_l),
 		.AUD_R(sigma_r),
 
