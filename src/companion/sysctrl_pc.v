@@ -1,13 +1,12 @@
 /*
- * sysctrl_pc.v – minimal system-control target for Next186 + FPGA Companion
+ * sysctrl_pc.v – system-control target for Next186 + FPGA Companion
  *
- * Implements just enough for the Companion to recognise the core and
- * not spam the SPI bus:
- *   CMD 0  SPI_SYS_STATUS  – return core id + coldboot flag
+ *   CMD 0  SPI_SYS_STATUS  – validity magic + core id + coldboot flag
  *   CMD 1  SPI_SYS_LEDS    – accept LED value (ignored for now)
  *   CMD 3  SPI_SYS_BUTTONS – return onboard button state
  *   CMD 5  SPI_SYS_IRQ_CTRL
  *   CMD 6  SPI_SYS_IRQ_SRC
+ *   CMD 8  SPI_SYS_READ_CFG – stream this core's built-in XML config
  *
  * Everything else is acknowledged with 0x00 so the MCU does not hang.
  */
@@ -39,7 +38,32 @@ module sysctrl_pc (
   // 0x4E = 'N' for Next186
   localparam [7:0] CORE_ID = 8'h4E;
 
-  reg [3:0] state;
+  // ------------------------------------------------------------------
+  // Built-in XML config, served over SPI_SYS_READ_CFG (CMD 8) so the
+  // Companion learns about Next186's three sd_card.v drives (indices
+  // match sd_legacy_bridge.v/sdc_pc_bridge.v: 0=Floppy A:, 1=Flash D:,
+  // 2=boot C:) without needing a shared /config.xml file on the SD
+  // card, which would also be picked up by whichever other MiSTle-Dev
+  // core is flashed next and could clobber its own menu/defaults.
+  //
+  // sys_get_config() (FPGA-Companion/src/sysctrl.c) reads this byte by
+  // byte starting right after the command+one throwaway byte, and
+  // stops at the first 0x00 — hence the explicit NUL terminator below.
+  // ------------------------------------------------------------------
+  localparam CFG_LEN = 287; // 286 XML chars + 1 NUL terminator
+  localparam [0:CFG_LEN*8-1] CFG_XML = {
+    "<config name=\"Next186\"><menu label=\"Next186\">",
+    "<fileselector label=\"Floppy A:\" ext=\"img\" index=\"0\" default=\"floppy_a.img\"/>",
+    "<fileselector label=\"Flash D:\" ext=\"img\" index=\"1\" default=\"flash_d.img\"/>",
+    "<fileselector label=\"Boot C:\" ext=\"img\" index=\"2\" default=\"FDOS-128M.img\"/>",
+    "</menu></config>", 8'h00
+  };
+
+  function [7:0] cfg_byte(input [8:0] idx);
+    cfg_byte = (idx < CFG_LEN) ? CFG_XML[idx*8 +: 8] : 8'h00;
+  endfunction
+
+  reg [8:0] state; // widened from the original 4 bits: CFG_LEN needs >15
   reg [7:0] command;
   reg       coldboot;
   reg       sys_int;
@@ -51,7 +75,7 @@ module sysctrl_pc (
 
   always @(posedge clk) begin
     if (reset) begin
-      state       <= 4'd0;
+      state       <= 9'd0;
       data_out    <= 8'h00;
       coldboot    <= 1'b1;
       sys_int     <= 1'b1;          // request attention after reset
@@ -68,39 +92,40 @@ module sysctrl_pc (
 
       if (data_in_strobe) begin
         if (data_in_start) begin
-          state   <= 4'd0;
+          state   <= 9'd0;
           command <= data_in;
         end else begin
-          state <= state + 4'd1;
+          state <= state + 9'd1;
 
           // ----------------------------------------------------------
           // CMD 0 – STATUS
-          // Companion reads several bytes; we return:
-          //   byte0 = CORE_ID
-          //   byte1 = coldboot (1 on first query after FPGA config)
-          //   byte2.. = 0
+          // sys_status_is_valid() (sysctrl.c) requires byte0=0x5c,
+          // byte1=0x42 as a fixed validity signature, THEN core id and
+          // coldboot — not core id first, that was this module's bug.
           // ----------------------------------------------------------
           if (command == 8'd0) begin
-            if (state == 4'd0) data_out <= CORE_ID;
-            if (state == 4'd1) begin
+            if (state == 9'd0) data_out <= 8'h5c;
+            if (state == 9'd1) data_out <= 8'h42;
+            if (state == 9'd2) data_out <= CORE_ID;
+            if (state == 9'd3) begin
               data_out <= {7'd0, coldboot};
               coldboot <= 1'b0;          // clear after first read
               sys_int  <= 1'b0;
             end
-            if (state >= 4'd2) data_out <= 8'h00;
+            if (state >= 9'd4) data_out <= 8'h00;
           end
 
           // ----------------------------------------------------------
           // CMD 1 – LEDs (two bits)
           // ----------------------------------------------------------
-          if (command == 8'd1 && state == 4'd0)
+          if (command == 8'd1 && state == 9'd0)
             leds <= data_in[1:0];
 
           // ----------------------------------------------------------
           // CMD 3 – BUTTONS
           // ----------------------------------------------------------
           if (command == 8'd3) begin
-            if (state == 4'd0) begin
+            if (state == 9'd0) begin
               data_out   <= {6'd0, buttons_d2};
               btn_irq_en <= 1'b1;        // re-arm edge detect
               sys_int    <= 1'b0;
@@ -110,7 +135,7 @@ module sysctrl_pc (
           // ----------------------------------------------------------
           // CMD 5 – IRQ_CTRL (ack / mask)
           // ----------------------------------------------------------
-          if (command == 8'd5 && state == 4'd0) begin
+          if (command == 8'd5 && state == 9'd0) begin
             sys_int  <= 1'b0;             // simple ack
             data_out <= {4'b0000, ~sdc_irq_n, 1'b0, ~hid_irq_n, sys_int};
           end
@@ -118,8 +143,21 @@ module sysctrl_pc (
           // ----------------------------------------------------------
           // CMD 6 – IRQ_SRC
           // ----------------------------------------------------------
-          if (command == 8'd6 && state == 4'd0)
+          if (command == 8'd6 && state == 9'd0)
             data_out <= {7'd0, sys_int};
+
+          // ----------------------------------------------------------
+          // CMD 8 – READ_CFG: stream CFG_XML. The byte at `state==0`
+          // is read by the Companion but discarded (sys_get_config()'s
+          // first throwaway tx(0)); the real string starts at state==1
+          // and must restart cleanly from byte 0 every time a fresh
+          // CMD 8 transaction begins (sys_get_config() reads it twice:
+          // once to learn the length, once to actually fetch it) —
+          // satisfied here since this is a pure function of `state`,
+          // not something with left-over memory between transactions.
+          // ----------------------------------------------------------
+          if (command == 8'd8)
+            data_out <= (state == 9'd0) ? 8'h00 : cfg_byte(state - 9'd1);
 
           // all other commands → return 0
         end
