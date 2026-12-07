@@ -79,14 +79,18 @@ localparam int NUM_CHANNELS = 3;
 wire hsync = ~hsync_ext;
 wire vsync = ~vsync_ext;
 
-// Both geometries share identical horizontal timing (system.v's VGA_SG:
-// tc_hsblnk=639, tc_hssync=655, tc_hesync=751, tc_heblnk=799 — the +19
-// pixel offset VGA_SG itself adds on top of tc_hssync/tc_hesync is a
-// runtime horizontal-pan feature, irrelevant here since we resync to the
-// real hsync edge every line instead of computing an expected position).
+// Both geometries share identical horizontal timing. VGA_SG is
+// instantiated with tc_hsblnk=639, tc_hssync=655+19, tc_hesync=751+19,
+// tc_heblnk=799 — that +19 is NOT a dynamic runtime pan feature (an
+// earlier version of this file wrongly assumed that and used the
+// un-offset 751, which fed this module a falling-edge resync value 19
+// counts early every single line — enough to make video_guard/
+// data_island_guard misfire during real active video and blank the
+// whole picture). It's a fixed, always-applied offset, so the real
+// tc_hesync is 770.
 localparam [10:0] frame_width  = 11'd800;
 localparam [10:0] screen_width = 11'd640;
-localparam [10:0] HSYNC_RESYNC_CX = 11'd751; // VGA_SG's tc_hesync: hcount value when raw_hsync's falling edge fires
+localparam [10:0] HSYNC_RESYNC_CX = 11'd770; // VGA_SG's actual tc_hesync (751+19): hcount value when raw_hsync's falling edge fires
 
 // Graphics modes: 480 active lines (VGA_SG: vsblnk=479,vssync=489,vesync=491,veblnk=520)
 // Text mode:      400 active lines (VGA_SG: vsblnk=399,vssync=411,vesync=413,veblnk=446)
