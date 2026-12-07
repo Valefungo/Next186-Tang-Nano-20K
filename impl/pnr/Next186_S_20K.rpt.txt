@@ -12,27 +12,27 @@
   <Part Number>: GW2AR-LV18QN88C8/I7
   <Device>: GW2AR-18
   <Device Version>: C
-  <Created Time>:Mon Dec  7 23:58:12 2026
+  <Created Time>:Tue Dec  8 00:09:56 2026
 
 
 2. PnR Details
 
   Running placement:
     Placement Phase 0: CPU time = 0h 0m 2s, Elapsed time = 0h 0m 2s
-    Placement Phase 1: CPU time = 0h 0m 0.613s, Elapsed time = 0h 0m 0.615s
+    Placement Phase 1: CPU time = 0h 0m 0.62s, Elapsed time = 0h 0m 0.621s
     Placement Phase 2: CPU time = 0h 0m 5s, Elapsed time = 0h 0m 5s
     Placement Phase 3: CPU time = 0h 0m 3s, Elapsed time = 0h 0m 3s
     Total Placement: CPU time = 0h 0m 11s, Elapsed time = 0h 0m 11s
  Running routing:
     Routing Phase 0: CPU time = 0h 0m 0.005s, Elapsed time = 0h 0m 0.005s
-    Routing Phase 1: CPU time = 0h 0m 0.469s, Elapsed time = 0h 0m 0.473s
+    Routing Phase 1: CPU time = 0h 0m 0.456s, Elapsed time = 0h 0m 0.457s
     Routing Phase 2: CPU time = 0h 0m 7s, Elapsed time = 0h 0m 7s
     Routing Phase 3: CPU time = 0h 0m 0s, Elapsed time = 0h 0m 0s
     Total Routing: CPU time = 0h 0m 8s, Elapsed time = 0h 0m 8s
  Generate output files:
-    CPU time = 0h 0m 0.807s, Elapsed time = 0h 0m 0.81s
+    CPU time = 0h 0m 0.811s, Elapsed time = 0h 0m 0.815s
 
- Total Time and Memory Usage: CPU time = 0h 0m 19s, Elapsed time = 0h 0m 19s, Peak memory usage = 636MB
+ Total Time and Memory Usage: CPU time = 0h 0m 19s, Elapsed time = 0h 0m 19s, Peak memory usage = 637MB
 
 
 3. Resource Usage Summary
@@ -40,15 +40,15 @@
   --------------------------------------------------------------------------------
   Resources                   | Usage                               | Utilization
   --------------------------------------------------------------------------------
-  Logic                       | 11961/20736                         |  58%
-    --LUT,ALU,ROM16           | 11499(10571 LUT, 928 ALU, 0 ROM16)  | -
+  Logic                       | 12023/20736                         |  58%
+    --LUT,ALU,ROM16           | 11561(10633 LUT, 928 ALU, 0 ROM16)  | -
     --SSRAM(RAM16)            | 77                                  | -
-  Register                    | 4312/15915                          |  28%
+  Register                    | 4345/15915                          |  28%
     --Logic Register as Latch | 0/15552                             |  0%
-    --Logic Register as FF    | 4247/15552                          |  28%
+    --Logic Register as FF    | 4280/15552                          |  28%
     --I/O Register as Latch   | 0/363                               |  0%
     --I/O Register as FF      | 65/363                              |  18%
-  CLS                         | 7784/10368                          |  76%
+  CLS                         | 7836/10368                          |  76%
   I/O Port                    | 34/66                               |  52%
   I/O Buf                     | 30                                  | -
     --Input Buf               | 7                                   | -
@@ -105,19 +105,19 @@
   -------------------------------------------
   clk27M_d       | PRIMARY        |  BR BL
   mcu_spi_sck_d  | PRIMARY        |  TR BR
-  por_reset      | PRIMARY        |  TR TL BR BL
   clk_ps         | PRIMARY        |  TR TL BR BL
   O_sdram_clk_d  | PRIMARY        |  TR
   clkoutd3_o     | PRIMARY        |  TR TL BR BL
-  clk_p          | PRIMARY        |  TR BR BL
-  sys_inst/clk_aud| PRIMARY        |  TR BR BL
+  clk_p          | PRIMARY        |  TR TL BR BL
+  sys_inst/clk_aud| PRIMARY        |  BR BL
+  sys_inst/DSP32_inst/ip_10_9| PRIMARY        |  TL
+  por_reset      | LW             |  -
   hdmi_reset_sync[3]| LW             |  -
   u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/n4044_4| LW             |  -
-  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_102| LW             |  -
+  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_100| LW             |  -
   u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_104| LW             |  -
-  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_106| LW             |  -
-  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_108| LW             |  -
   u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_110| LW             |  -
+  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_112| LW             |  -
   sys_inst/preset| LW             |  -
   clk_p5         | HCLK           | BANK4_BANK5_HCLK0
   ===========================================

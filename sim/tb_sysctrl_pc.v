@@ -26,11 +26,11 @@ module tb;
         .mcu_dout(mcu_dout), .spi_activity(act)
     );
 
-    wire int_n; wire [1:0] leds; wire cfg_done;
-    sysctrl_pc sys (
+    wire int_n; wire [1:0] leds; wire cfg_done, hold;
+    sysctrl_pc #(.HOLD_TIMEOUT(27'd0)) sys (
         .clk(clk), .reset(reset),
         .data_in_strobe(sys_strobe), .data_in_start(start), .data_in(mcu_dout), .data_out(sys_din),
-        .buttons(2'b00), .hid_irq_n(1'b1), .sdc_irq_n(1'b1), .int_out_n(int_n), .leds(leds), .cfg_read_done(cfg_done)
+        .buttons(2'b00), .hid_irq_n(1'b1), .sdc_irq_n(1'b1), .int_out_n(int_n), .leds(leds), .cfg_read_done(cfg_done), .core_hold(hold)
     );
 
     task tx(input [7:0] b, output [7:0] r);
@@ -45,7 +45,7 @@ module tb;
     endtask
 
     reg [7:0] r, b0, b1, id, cold, c;
-    reg [8*400-1:0] xml;
+    reg [8*500-1:0] xml;
     integer len, i, errors = 0;
 
     task check(input cond, input [8*60-1:0] what);
@@ -77,17 +77,25 @@ module tb;
         while (len < 8191 && c != 0) begin tx(8'h00, c); len = len + 1; end
         #500 ss = 1;
         $display("config length: %0d", len);
-        check(len == 360, "config length 360");
+        check(len == 413, "config length 413");
 
         // pass 2: data
         #2000 ss = 0;
         tx(8'h00, r); tx(8'h08, r); tx(8'h00, r);
-        for (i = 0; i < len; i = i + 1) begin tx(8'h00, c); xml[(399-i)*8 +: 8] = c; end
+        for (i = 0; i < len; i = i + 1) begin tx(8'h00, c); xml[(499-i)*8 +: 8] = c; end
         #500 ss = 1;
         $display("config: %0s", xml);
-        check(xml[(399-0)*8 +: 8] == "<" && xml[(399-359)*8 +: 8] == ">", "config text framed by < ... >");
+        check(xml[(499-0)*8 +: 8] == "<" && xml[(499-412)*8 +: 8] == ">", "config text framed by < ... >");
 
         check(cfg_done == 1, "cfg_read_done set");
+
+        // CPU held in reset until the companion's ready action: SETVAL 'R'=0
+        check(hold == 1, "CPU held in reset before ready");
+        #2000 ss = 0;
+        tx(8'h00, r); tx(8'h04, r); tx("R", r); tx(8'h00, r);
+        #500 ss = 1;
+        repeat (10) @(posedge clk);
+        check(hold == 0, "CPU released by SETVAL R=0");
         if (errors == 0) $display("ALL TESTS PASSED"); else $display("%0d TEST(S) FAILED", errors);
         $finish;
     end

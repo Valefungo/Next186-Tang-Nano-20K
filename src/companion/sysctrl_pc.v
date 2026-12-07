@@ -34,8 +34,17 @@ module sysctrl_pc (
   output reg [1:0] leds,
 
   // bring-up diagnostic: the companion read the XML config up to its NUL
-  output reg       cfg_read_done
+  output reg       cfg_read_done,
+
+  // CPU reset hold, released by the companion's "ready" action (SETVAL
+  // 'R'=0) or after HOLD_TIMEOUT clocks if no companion answers, like
+  // NanoMig's sysctrl main_reset.
+  output reg       core_hold
 );
+
+  parameter HOLD_TIMEOUT = 27'd64_800_000;   // ~3 s at 21.6 MHz
+  reg [26:0] hold_timeout;
+  reg [7:0]  setval_id;
 
   // Core identification – arbitrary unique value so Companion logs it.
   // 0x4E = 'N' for Next186
@@ -57,9 +66,12 @@ module sysctrl_pc (
   // companion only auto-mounts what an ini file lists (`driveN=/sd/...`,
   // see FPGA-Companion inifile.c / sdc_mount_defaults()), loaded by the
   // `init` action exactly as NanoMig's amiga.xml does with amiga.ini.
-  localparam CFG_LEN = 361; // 360 XML chars + 1 NUL terminator
+  // `ready` (run by the companion after mounting the images) releases the
+  // CPU from reset, exactly like NanoMig's amiga.xml.
+  localparam CFG_LEN = 414; // 413 XML chars + 1 NUL terminator
   localparam [0:CFG_LEN*8-1] CFG_XML = {
-    "<config name=\"Next186\"><actions><action name=\"init\"><load file=\"next186.ini\"/></action></actions>",
+    "<config name=\"Next186\"><actions><action name=\"init\"><load file=\"next186.ini\"/></action>",
+    "<action name=\"ready\"><set id=\"R\" value=\"0\"/></action></actions>",
     "<menu label=\"Next186\">",
     "<fileselector label=\"Floppy A:\" ext=\"img\" index=\"0\" default=\"floppy_a.img\"/>",
     "<fileselector label=\"Flash D:\" ext=\"img\" index=\"1\" default=\"flash_d.img\"/>",
@@ -90,6 +102,8 @@ module sysctrl_pc (
       leds        <= 2'b00;
       btn_irq_en  <= 1'b0;
       cfg_read_done <= 1'b0;
+      core_hold    <= 1'b1;
+      hold_timeout <= HOLD_TIMEOUT;
     end else begin
       // button edge detection → raise interrupt
       buttons_d  <= buttons;
@@ -97,6 +111,12 @@ module sysctrl_pc (
       if (btn_irq_en && (buttons_d2 != buttons_d)) begin
         sys_int    <= 1'b1;
         btn_irq_en <= 1'b0;
+      end
+
+      // release the CPU anyway if no companion ever answers
+      if (hold_timeout != 27'd0) begin
+        hold_timeout <= hold_timeout - 27'd1;
+        if (hold_timeout == 27'd1) core_hold <= 1'b0;
       end
 
       if (data_in_strobe) begin
@@ -138,6 +158,18 @@ module sysctrl_pc (
               data_out   <= {6'd0, buttons_d2};
               btn_irq_en <= 1'b1;        // re-arm edge detect
               sys_int    <= 1'b0;
+            end
+          end
+
+          // ----------------------------------------------------------
+          // CMD 4 – SETVAL: id byte, then value. Only "R" (CPU reset:
+          // 1 = hold, 0 = run) is used, as in NanoMig's sysctrl.v.
+          // ----------------------------------------------------------
+          if (command == 8'd4) begin
+            if (state == 9'd0) setval_id <= data_in;
+            if (state == 9'd1 && setval_id == "R") begin
+              core_hold    <= data_in[0];
+              hold_timeout <= 27'd0;
             end
           end
 

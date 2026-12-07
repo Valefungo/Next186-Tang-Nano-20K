@@ -155,6 +155,7 @@ module system (
 		 output wire      VGA_HSYNC, VGA_VSYNC, VGA_hblnk,
 		 output frame_on,
 		 input BTN_RESET,	// Reset
+		 input CORE_HOLD,	// CPU held in reset until the companion is ready (sysctrl "R")
 		 input BTN_NMI,		// NMI
 		 input BTN_USER,	// USER
 		 output [7:0]LED,	// HALT
@@ -877,8 +878,13 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		 .CE_186(CE_186),
 		 .INTR(INT), 
 		 .NMI(rNMI[9] || (CPU_CE && IORQ && PORT_ADDR >= NMIonIORQ_LO && PORT_ADDR <= NMIonIORQ_HI)), 
-		 .RST(preset), 
-		 .INTA(INTA), 
+		 // Only the CPU waits for the companion: sd_card.v must keep running
+		 // so the companion can read the FAT filesystem through it, and the
+		 // BIOS must not request a boot sector before the image is mounted
+		 // (sd_card.v reports a pending core request as busy and the
+		 // companion's own sector reads wait for that to clear: deadlock).
+		 .RST(preset || CORE_HOLD),
+		 .INTA(INTA),
 		 .LOCK(LOCK), 
 		 .HALT(HALT), 
 		 .MREQ(MREQ),

@@ -301,6 +301,7 @@ assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity}
 	wire        sys_irq_n;
 	wire        hid_irq_n;
 	wire [1:0]  companion_leds;
+	wire        core_hold;
 
 	system sys_inst
 	(
@@ -319,6 +320,7 @@ assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity}
 		.VGA_hblnk(hblnk_ns),
 		.LED(led),
 		.BTN_RESET(breset),
+		.CORE_HOLD(core_hold),
 		.BTN_NMI(1'b0), // (!freeze_btn),
 		.BTN_USER(btn_user),
 		.RS232_DCE_RXD(usart_rx),
@@ -415,7 +417,8 @@ assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity}
 		.sdc_irq_n      (sdc_irq_n),
 		.int_out_n      (sys_irq_n),
 		.leds           (companion_leds),
-		.cfg_read_done  (cfg_read_done)
+		.cfg_read_done  (cfg_read_done),
+		.core_hold      (core_hold)
 	);
 
 	hid_pc u_hid_pc (
