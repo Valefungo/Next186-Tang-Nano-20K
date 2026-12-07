@@ -159,6 +159,7 @@ module system (
 		 input BTN_NMI,		// NMI
 		 input BTN_USER,	// USER
 		 output [7:0]LED,	// HALT
+		 output [7:0]DBG_SD,	// boot-disk diagnostics (see sd_card instance)
 		 output reg [7:0] DEBUG_STATUS,
 		 output reg [20:0] DEBUG_IADDR, output reg [18:0] DEBUG_RAM_ADDR,
 		 output reg [31:0] DEBUG_RAM_DOUT, output reg [31:0] DEBUG_INSTR_LO,
@@ -631,7 +632,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	reg [15:0]NMIonIORQ_LO = 16'h0001;
 	reg [15:0]NMIonIORQ_HI = 16'h0000;
 
-	assign LED = {vga_underrun_latched, 3'b000, sd_img_mounted[2], d_cmd4, d_cmd3, d_card};
+	assign LED = {vga_underrun_latched, !cpu32_halt, AUD_L, AUD_R, planarreq, |sys_cmd_ack, ~SD_n_CS, HALT};
 	assign frame_on = s_displ_on[16+vgatext[1]];
 
 	// ---------------------------------------------------------------------
@@ -1365,22 +1366,16 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	);
 	assign sdc_irq_n = ~sd_card_irq;
 
-	// Companion/SD bring-up diagnostics, shown on the board LEDs.
-	// d_card: card type reported by sd_card.v in the status byte it returns
-	// at the start of every SDC command ({card_stat, card_type, busy, err}).
-	// d_cmd3/d_cmd4 latch the first MCU sector read (companion reading the
-	// filesystem through the core) and the first "image inserted" command.
-	reg d_card = 1'b0, d_cmd3 = 1'b0, d_cmd4 = 1'b0, sdc_start_d = 1'b0;
+	// Boot-disk bring-up diagnostics for the on-screen panel in
+	// Next186_SoC.v. Flags latch the first occurrence since power-up.
+	reg d_irq = 1'b0, d_req = 1'b0, d_busy = 1'b0, d_data = 1'b0;
 	always @(posedge clk_cpu) begin
-		sdc_start_d <= mcu_sdc_strobe && mcu_start;
-		if (sdc_start_d) d_card <= (mcu_sdc_din[3:2] != 2'b00);
-		if (preset) begin
-			d_cmd3 <= 1'b0; d_cmd4 <= 1'b0;
-		end else if (mcu_sdc_strobe && mcu_start) begin
-			if (mcu_dout == 8'd3) d_cmd3 <= 1'b1;
-			if (mcu_dout == 8'd4 || mcu_dout == 8'd7) d_cmd4 <= 1'b1;
-		end
+		if (sd_card_irq) d_irq <= 1'b1;
+		if (c_rstart) d_req <= 1'b1;
+		if (sd_rbusy && sd_rsrc == 3'd2) d_busy <= 1'b1;
+		if (sd_outen && sd_rsrc == 3'd2 && sd_outaddr == 9'd511) d_data <= 1'b1;
 	end
+	assign DBG_SD = {3'b000, d_data, d_busy, d_req, d_irq, sd_img_mounted[2]};
 
 	soundwave sound_gen
 	(

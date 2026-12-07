@@ -232,6 +232,8 @@ wire serdes_reset = ~hdmi_resetn; // active-high, feeds OSER10 RESET
 wire [2:0] hdmi_tmds;
 wire       hdmi_tmds_clock;
 
+wire [23:0] dbg_rgb;   // HDMI pixel data incl. the diagnostic panel (see end of module)
+
 hdmi_next186_wrapper u_hdmi (
     .clk_pixel_x5(clk_p5),
     .clk_pixel(clk_pixel),
@@ -240,7 +242,7 @@ hdmi_next186_wrapper u_hdmi (
     .hsync_ext(out_hsync),
     .vsync_ext(out_vsync),
     .de_ext(out_de),
-    .rgb({hdmi_r, hdmi_g, hdmi_b}),
+    .rgb(dbg_rgb),
     .tmds(hdmi_tmds),
     .tmds_clock(hdmi_tmds_clock)
 );
@@ -279,12 +281,8 @@ wire ms_activity = (ms_act_cnt != 0);
 // LED[1] = USB Keyboard event received
 // LED[2] = USB Mouse event received
 // LED[5:3] = CPU heartbeat
-// Companion/SD bring-up diagnostics (active-low LEDs, lit = true):
-// LED0 SPI traffic, LED1 SD card initialised by sd_card.v, LED2 companion
-// read sectors (filesystem), LED3 companion read the whole XML config,
-// LED4 an image-inserted command arrived, LED5 drive 2 mounted.
 wire cfg_read_done;
-assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity};
+assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led[7])};
 
 	// Companion interface nets. Declared before the system instance that
 	// uses them: referencing them earlier made them implicit 1-bit nets
@@ -302,6 +300,7 @@ assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity}
 	wire        hid_irq_n;
 	wire [1:0]  companion_leds;
 	wire        core_hold;
+	wire [7:0]  dbg_sd;
 
 	system sys_inst
 	(
@@ -319,6 +318,7 @@ assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity}
 		.VGA_VSYNC(vsync_ns),
 		.VGA_hblnk(hblnk_ns),
 		.LED(led),
+		.DBG_SD(dbg_sd),
 		.BTN_RESET(breset),
 		.CORE_HOLD(core_hold),
 		.BTN_NMI(1'b0), // (!freeze_btn),
@@ -438,5 +438,77 @@ assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity}
 	// Combine interrupt sources (active-low open-collector style)
 	assign mcu_spi_irq = sys_irq_n & hid_irq_n & sdc_irq_n;
 	
+// -------------------------------------------------------------------------
+// Bring-up diagnostic panel, drawn in lines 416..471 (black in text mode).
+// Row 1, 16 boxes, green = happened since power-up, red = not yet:
+//  0 SYS status read   1 SYS config read started   2 config read to NUL
+//  3 SYS SETVAL        4 CPU released             5 SDC status cmd
+//  6 SDC MCU sector read  7 SDC image inserted    8 drive 2 mounted
+//  9 HID traffic      10 sd_card irq             11 BIOS read request
+// 12 request accepted (rbusy drive 2)            13 sector received
+// 14 always green    15 always red (orientation reference)
+// Row 2, 16 boxes (white = 1): last SDC status byte the companion was
+// sent (bits 7..0), then number of SDC status commands seen (7..0).
+// -------------------------------------------------------------------------
+reg [15:0] dbg_f = 16'h0000;
+reg [7:0]  dbg_sdc_stat = 8'h00, dbg_sdc_cnt = 8'h00;
+reg        dbg_sdc_start_d = 1'b0;
+always @(posedge clk50m) begin
+    dbg_sdc_start_d <= mcu_sdc_strobe && mcu_start;
+    if (dbg_sdc_start_d) dbg_sdc_stat <= mcu_sdc_din;
+    if (mcu_sys_strobe && mcu_start) begin
+        if (mcu_dout == 8'd0) dbg_f[0] <= 1'b1;
+        if (mcu_dout == 8'd8) dbg_f[1] <= 1'b1;
+        if (mcu_dout == 8'd4) dbg_f[3] <= 1'b1;
+    end
+    if (cfg_read_done) dbg_f[2] <= 1'b1;
+    if (!core_hold)    dbg_f[4] <= 1'b1;
+    if (mcu_sdc_strobe && mcu_start) begin
+        if (mcu_dout == 8'd1) begin
+            dbg_f[5] <= 1'b1;
+            if (dbg_sdc_cnt != 8'hff) dbg_sdc_cnt <= dbg_sdc_cnt + 8'd1;
+        end
+        if (mcu_dout == 8'd3) dbg_f[6] <= 1'b1;
+        if (mcu_dout == 8'd4 || mcu_dout == 8'd7) dbg_f[7] <= 1'b1;
+    end
+    if (dbg_sd[0]) dbg_f[8] <= 1'b1;
+    if (mcu_hid_strobe) dbg_f[9] <= 1'b1;
+    if (dbg_sd[1]) dbg_f[10] <= 1'b1;
+    if (dbg_sd[2]) dbg_f[11] <= 1'b1;
+    if (dbg_sd[3]) dbg_f[12] <= 1'b1;
+    if (dbg_sd[4]) dbg_f[13] <= 1'b1;
+    dbg_f[14] <= 1'b1;
+    dbg_f[15] <= 1'b0;
+end
+
+reg [31:0] dbg_row1_p1, dbg_row1_p, dbg_row2_p1, dbg_row2_p;
+reg [10:0] dbg_x = 11'd0;
+reg [9:0]  dbg_y = 10'd0;
+reg        dbg_de_d = 1'b0, dbg_vs_d = 1'b0;
+always @(posedge clk_pixel) begin
+    dbg_row1_p1 <= {16'h0000, dbg_f};
+    dbg_row1_p  <= dbg_row1_p1;
+    dbg_row2_p1 <= {16'h0000, dbg_sdc_stat, dbg_sdc_cnt};
+    dbg_row2_p  <= dbg_row2_p1;
+
+    dbg_de_d <= out_de;
+    dbg_vs_d <= out_vsync;
+    dbg_x <= out_de ? dbg_x + 11'd1 : 11'd0;
+    if (dbg_de_d && !out_de) dbg_y <= dbg_y + 10'd1;
+    if (out_vsync && !dbg_vs_d) dbg_y <= 10'd0;
+end
+
+wire [10:0] dbg_rel   = dbg_x - 11'd64;              // 16 boxes, 32 px pitch, 24 px wide
+wire [3:0]  dbg_box   = dbg_rel[8:5];
+wire        dbg_inbox = (dbg_x >= 11'd64) && (dbg_rel < 11'd512) && (dbg_rel[4:0] < 5'd24);
+wire        dbg_row1  = (dbg_y >= 10'd416) && (dbg_y < 10'd440);
+wire        dbg_row2  = (dbg_y >= 10'd448) && (dbg_y < 10'd472);
+wire        dbg_bit1  = dbg_row1_p[15 - dbg_box];
+wire        dbg_bit2  = dbg_row2_p[15 - dbg_box];
+assign dbg_rgb =
+    (dbg_row1 && dbg_inbox) ? (dbg_bit1 ? 24'h00ff00 : 24'hff0000) :
+    (dbg_row2 && dbg_inbox) ? (dbg_bit2 ? 24'hffffff : 24'h000060) :
+    {hdmi_r, hdmi_g, hdmi_b};
+
 endmodule
 
