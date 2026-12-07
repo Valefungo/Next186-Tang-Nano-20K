@@ -49,7 +49,12 @@
         <File path="src/companion/mcu_spi.v" type="file.verilog" enable="1"/>
         <File path="src/companion/sysctrl_pc.v" type="file.verilog" enable="1"/>
         <File path="src/companion/hid_pc.v" type="file.verilog" enable="1"/>
-        <File path="src/companion/sdc_pc.v" type="file.verilog" enable="1"/>
+        <File path="src/misc/sd_card.v" type="file.verilog" enable="1"/>
+        <File path="src/misc/sd_rw.v" type="file.verilog" enable="1"/>
+        <File path="src/misc/sdcmd_ctrl.v" type="file.verilog" enable="1"/>
+        <File path="src/misc/sd_legacy_bridge.v" type="file.verilog" enable="1"/>
+        <File path="src/misc/sdc_pc_bridge.v" type="file.verilog" enable="1"/>
+        <File path="src/tang/nano20k/gowin_dpb/sector_dpram.v" type="file.verilog" enable="1"/>
         <File path="src/Next186_SoC.v" type="file.verilog" enable="1"/>
         <File path="src/Next186_SoC.cst" type="file.cst" enable="1"/>
         <File path="src/Next186_SoC.sdc" type="file.sdc" enable="1"/>
