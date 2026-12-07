@@ -186,11 +186,15 @@ module system (
 		 output wire		O_sdram_cke,
 		 output wire [3:0]	O_sdram_dqm,
 
-		 output reg  SD_n_CS = 1'b1,
-		 output wire SD_DI,
-		 output reg  SD_CK = 0,
-		 input  wire SD_DO,
-		 
+		 // Native 4-bit SD mode pins, going straight to sd_card.v/sd_rw.v
+		 // (shared MiSTle-Dev controller). The BIOS's own bit-bang SPI
+		 // master still exists internally (SD_n_CS/SD_DI/SD_CK/SD_DO
+		 // below) but now talks to sd_legacy_bridge instead of real pins.
+		 output      sd_clk,
+		 inout       sd_cmd,
+		 inout [3:0] sd_dat,
+
+
 		 output AUD_L, AUD_R,
 	 	 inout PS2_CLK1, PS2_CLK2,
 		 inout PS2_DATA1, PS2_DATA2,
@@ -234,6 +238,13 @@ module system (
 	wire [7:0] opl32_data;
 	wire [3:0] seg_addr;
 	wire vga_planar_seg = (seg_addr == 4'hA);
+
+	// BIOS's bit-bang SPI master side (unchanged bit-shift logic below),
+	// now facing sd_legacy_bridge internally instead of real SD pins.
+	reg  SD_n_CS;
+	wire SD_DI;
+	reg  SD_CK = 0;
+	wire SD_DO;
 	initial SD_n_CS = 1'b1;
 
 	// Disabled legacy peripheral blocks are intentionally kept inactive.
@@ -1224,7 +1235,43 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		 .inject_mouse_data(inject_mouse_data)
 	);
 
-	sdc_pc u_sdc_pc (
+	// ----------------------------------------------------------------
+	// Shared MiSTle-Dev SD card controller: all three Next186 drives
+	// (Floppy A:, boot C:, USB-Flash D:) now go through the same
+	// sd_card.v/sd_rw.v instance the other six cores on this board use,
+	// resolving ordinary files on the one shared FAT32 card instead of
+	// each drive inventing its own storage path.
+	//   drive 0 = Floppy A:, drive 1 = USB-Flash D: (sdc_pc_bridge)
+	//   drive 2 = boot C:                           (sd_legacy_bridge)
+	// ----------------------------------------------------------------
+	wire [2:0] sd_rsrc;
+	wire       sd_rbusy, sd_rdone;
+	wire       sd_outen;
+	wire [8:0] sd_outaddr;
+	wire [7:0] sd_outbyte;
+	wire       sd_card_irq; // active-high from sd_card.v; sdc_irq_n is active-low
+
+	wire [1:0]  ad_rstart, ad_wstart;
+	wire [31:0] ad_rsector;
+	wire [7:0]  ad_inbyte;
+
+	wire        c_rstart, c_wstart;
+	wire [31:0] c_rsector;
+	wire [7:0]  c_inbyte;
+
+	wire [7:0] sd_rstart = {5'b0, c_rstart, ad_rstart};
+	wire [7:0] sd_wstart = {5'b0, c_wstart, ad_wstart};
+	wire [31:0] sd_rsector = (|ad_rstart || |ad_wstart) ? ad_rsector : c_rsector;
+	wire [7:0]  sd_inbyte  = (sd_rsrc == 3'd2) ? c_inbyte : ad_inbyte;
+
+	// Companion acknowledges the pending SDC IRQ the moment it starts
+	// servicing it (SPI_SDC_STATUS, command byte 0x01) — sysctrl_pc.v
+	// here is a reduced subset of the full MiSTle-Dev protocol with no
+	// separate per-source IRQ-ack command, so this is the natural point
+	// to self-clear instead.
+	wire sd_iack = mcu_sdc_strobe && mcu_start && (mcu_dout == 8'h01);
+
+	sdc_pc_bridge u_sdc_pc (
 		.clk        (clk_cpu),
 		.reset      (preset),
 		.CS         (IORQ && CPU_CE && USB_STORAGE_OE),
@@ -1234,12 +1281,69 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		.din        (CPU_DOUT),
 		.dout       (usb_storage_dout),
 		.oe         (usb_storage_oe),
-		.mcu_strobe (mcu_sdc_strobe),
-		.mcu_start  (mcu_start),
-		.data_in    (mcu_dout),
-		.data_out   (mcu_sdc_din),
-		.irq        (sdc_irq_n)
+		.rstart_o   (ad_rstart),
+		.wstart_o   (ad_wstart),
+		.rsector_o  (ad_rsector),
+		.rbusy      (sd_rbusy),
+		.rdone      (sd_rdone),
+		.rsrc_i     (sd_rsrc),
+		.outen_i    (sd_outen),
+		.outaddr_i  (sd_outaddr),
+		.outbyte_i  (sd_outbyte),
+		.inbyte_o   (ad_inbyte),
+		.irq        ()
 	);
+
+	sd_legacy_bridge u_sd_legacy (
+		.clk             (clk_cpu),
+		.reset           (preset),
+		.sd_n_cs         (SD_n_CS),
+		.sd_clk          (SD_CK),
+		.sd_mosi         (SD_DI),
+		.sd_miso         (SD_DO),
+		.rstart_o        (c_rstart),
+		.wstart_o        (c_wstart),
+		.rsector_o       (c_rsector),
+		.rbusy           (sd_rbusy),
+		.rdone           (sd_rdone),
+		.rsrc_i          (sd_rsrc),
+		.my_drive_index  (3'd2),
+		.outen_i         (sd_outen),
+		.outaddr_i       (sd_outaddr),
+		.outbyte_i       (sd_outbyte),
+		.inbyte_o        (c_inbyte)
+	);
+
+	sd_card #(
+		.CLK_DIV(3'd0),
+		.IMAGE_FIFO_BITS(1)
+	) u_sd_card (
+		.rstn            (~preset),
+		.clk             (clk_cpu),
+		.sdclk           (sd_clk),
+		.sdcmd           (sd_cmd),
+		.sddat           (sd_dat),
+		.data_strobe     (mcu_sdc_strobe),
+		.data_start      (mcu_start),
+		.data_in         (mcu_dout),
+		.data_out        (mcu_sdc_din),
+		.image_size      (),
+		.image_mounted   (),
+		.irq             (sd_card_irq),
+		.iack            (sd_iack),
+		.rstart          (sd_rstart),
+		.wstart          (sd_wstart),
+		.rsector         (sd_rsector),
+		.rsrc            (sd_rsrc),
+		.rbusy           (sd_rbusy),
+		.rdone           (sd_rdone),
+		.inbyte          (sd_inbyte),
+		.outen           (sd_outen),
+		.outaddr         (sd_outaddr),
+		.outbyte         (sd_outbyte)
+	);
+	assign sdc_irq_n = ~sd_card_irq;
+
 	soundwave sound_gen
 	(
 		.CLK(clk_cpu),
