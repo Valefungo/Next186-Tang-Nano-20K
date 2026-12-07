@@ -208,6 +208,15 @@ module KB_Mouse_8042(
 	reg [4:0] minj_n = 5'd0;
 	wire minj_avail = (minj_n != 5'd0);
 
+	// After the CPU reads port 60h, hold the next injected byte back for
+	// ~1 ms, the time a real PS/2 device takes to clock out a byte. INT 09h
+	// handlers routinely read 60h more than once per interrupt (a hooking
+	// program like DZ/DN, then the BIOS it chains to); loading the next
+	// queued byte one clock later made the BIOS see "1C" without its "F0"
+	// break prefix, so one tap typed the key three times.
+	localparam INJ_GAP = 16'd21600;   // 1 ms at 21.6 MHz
+	reg [15:0] inj_gap = 16'd0;
+
 	wire [7:0]kb_data;
 	wire [7:0]mouse_data;
 	wire kb_data_out_ready;
@@ -267,6 +276,7 @@ module KB_Mouse_8042(
 		rd_mouse <= 1'b0;
 
 		clkdiv128 <= clkdiv128[6:0] + 1'b1;
+		if (inj_gap != 16'd0) inj_gap <= inj_gap - 16'd1;
 		if(CS & WR & ~cmd & ~wcfg) cnt100us <= 0; // reset 100us counter for PS2 writing
 		else if(!cnt100us[7] & clkdiv128[7]) cnt100us <= cnt100us + 1'b1;
 		
@@ -298,7 +308,7 @@ module KB_Mouse_8042(
 				auto_mouse_q[0] <= auto_mouse_q[1];
 				auto_mouse_q[1] <= auto_mouse_q[2];
 				auto_mouse_len <= auto_mouse_len - 1'b1;
-			end else if (inj_n != 4'd0) begin
+			end else if (inj_n != 4'd0 && inj_gap == 16'd0) begin
 				if (translate_en && (inj_q[inj_r] == 8'hF0)) begin
 					set1_break <= 1'b1;
 					inj_r <= inj_r + 3'd1;
@@ -319,7 +329,7 @@ module KB_Mouse_8042(
 					inj_r <= inj_r + 3'd1;
 					inj_n <= inj_n - 4'd1;
 				end
-			end else if (minj_n != 5'd0 & ~cmdbyte[3]) begin
+			end else if (minj_n != 5'd0 & ~cmdbyte[3] && inj_gap == 16'd0) begin
 				MOBF <= 1'b1;
 				s_data <= minj_q[minj_r];
 				minj_r <= minj_r + 4'd1;
@@ -421,6 +431,7 @@ module KB_Mouse_8042(
 				if(~cmd) begin	
 					ctl_outb <= 1'b0;
 					if(!ctl_outb) begin
+						if (OBF | MOBF) inj_gap <= INJ_GAP;
 						OBF <= 1'b0;
 						MOBF <= 1'b0;
 						rd_kb <= OBF;
