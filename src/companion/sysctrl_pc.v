@@ -50,9 +50,14 @@ module sysctrl_pc (
   // byte starting right after the command+one throwaway byte, and
   // stops at the first 0x00 — hence the explicit NUL terminator below.
   // ------------------------------------------------------------------
-  localparam CFG_LEN = 287; // 286 XML chars + 1 NUL terminator
+  // The fileselector `default` attributes do NOT mount anything: the
+  // companion only auto-mounts what an ini file lists (`driveN=/sd/...`,
+  // see FPGA-Companion inifile.c / sdc_mount_defaults()), loaded by the
+  // `init` action exactly as NanoMig's amiga.xml does with amiga.ini.
+  localparam CFG_LEN = 361; // 360 XML chars + 1 NUL terminator
   localparam [0:CFG_LEN*8-1] CFG_XML = {
-    "<config name=\"Next186\"><menu label=\"Next186\">",
+    "<config name=\"Next186\"><actions><action name=\"init\"><load file=\"next186.ini\"/></action></actions>",
+    "<menu label=\"Next186\">",
     "<fileselector label=\"Floppy A:\" ext=\"img\" index=\"0\" default=\"floppy_a.img\"/>",
     "<fileselector label=\"Flash D:\" ext=\"img\" index=\"1\" default=\"flash_d.img\"/>",
     "<fileselector label=\"Boot C:\" ext=\"img\" index=\"2\" default=\"FDOS-128M.img\"/>",

@@ -12,27 +12,27 @@
   <Part Number>: GW2AR-LV18QN88C8/I7
   <Device>: GW2AR-18
   <Device Version>: C
-  <Created Time>:Mon Dec  7 19:14:13 2026
+  <Created Time>:Mon Dec  7 19:25:58 2026
 
 
 2. PnR Details
 
   Running placement:
     Placement Phase 0: CPU time = 0h 0m 2s, Elapsed time = 0h 0m 2s
-    Placement Phase 1: CPU time = 0h 0m 0.575s, Elapsed time = 0h 0m 0.58s
+    Placement Phase 1: CPU time = 0h 0m 0.595s, Elapsed time = 0h 0m 0.605s
     Placement Phase 2: CPU time = 0h 0m 5s, Elapsed time = 0h 0m 5s
     Placement Phase 3: CPU time = 0h 0m 3s, Elapsed time = 0h 0m 3s
-    Total Placement: CPU time = 0h 0m 10s, Elapsed time = 0h 0m 10s
+    Total Placement: CPU time = 0h 0m 11s, Elapsed time = 0h 0m 11s
  Running routing:
     Routing Phase 0: CPU time = 0h 0m 0.005s, Elapsed time = 0h 0m 0.005s
-    Routing Phase 1: CPU time = 0h 0m 0.481s, Elapsed time = 0h 0m 0.486s
+    Routing Phase 1: CPU time = 0h 0m 0.475s, Elapsed time = 0h 0m 0.478s
     Routing Phase 2: CPU time = 0h 0m 7s, Elapsed time = 0h 0m 7s
     Routing Phase 3: CPU time = 0h 0m 0s, Elapsed time = 0h 0m 0s
     Total Routing: CPU time = 0h 0m 8s, Elapsed time = 0h 0m 8s
  Generate output files:
-    CPU time = 0h 0m 0.809s, Elapsed time = 0h 0m 0.817s
+    CPU time = 0h 0m 0.817s, Elapsed time = 0h 0m 0.819s
 
- Total Time and Memory Usage: CPU time = 0h 0m 19s, Elapsed time = 0h 0m 19s, Peak memory usage = 634MB
+ Total Time and Memory Usage: CPU time = 0h 0m 20s, Elapsed time = 0h 0m 20s, Peak memory usage = 635MB
 
 
 3. Resource Usage Summary
@@ -40,15 +40,15 @@
   --------------------------------------------------------------------------------
   Resources                   | Usage                               | Utilization
   --------------------------------------------------------------------------------
-  Logic                       | 11767/20736                         |  57%
-    --LUT,ALU,ROM16           | 11305(10378 LUT, 927 ALU, 0 ROM16)  | -
+  Logic                       | 11895/20736                         |  58%
+    --LUT,ALU,ROM16           | 11433(10505 LUT, 928 ALU, 0 ROM16)  | -
     --SSRAM(RAM16)            | 77                                  | -
-  Register                    | 4355/15915                          |  28%
+  Register                    | 4347/15915                          |  28%
     --Logic Register as Latch | 0/15552                             |  0%
-    --Logic Register as FF    | 4290/15552                          |  28%
+    --Logic Register as FF    | 4282/15552                          |  28%
     --I/O Register as Latch   | 0/363                               |  0%
     --I/O Register as FF      | 65/363                              |  18%
-  CLS                         | 7690/10368                          |  75%
+  CLS                         | 7775/10368                          |  75%
   I/O Port                    | 34/66                               |  52%
   I/O Buf                     | 30                                  | -
     --Input Buf               | 7                                   | -
@@ -90,8 +90,8 @@
   ------------------------------------------
   Clock Resource| Usage         | Utilization 
   ------------------------------------------
-  PRIMARY       | 7/8           | 88%
-  LW            | 7/8           | 88%
+  PRIMARY       | 8/8           | 100%
+  LW            | 8/8           | 100%
   GCLK_PIN      | 2/5           | 40%
   CLKDIV        | 1/8           | 13%
   rPLL          | 2/2           | 100%
@@ -103,20 +103,22 @@
   -------------------------------------------
   Signal         | Global Clock   | Location
   -------------------------------------------
-  clk27M_d       | PRIMARY        |  TR BR BL
-  mcu_spi_sck_d  | PRIMARY        |  BR
+  clk27M_d       | PRIMARY        |  BR BL
+  mcu_spi_sck_d  | PRIMARY        |  TR BR
+  por_reset      | PRIMARY        |  TR TL BR BL
   clk_ps         | PRIMARY        |  TR TL BR BL
   O_sdram_clk_d  | PRIMARY        |  TR
   clkoutd3_o     | PRIMARY        |  TR TL BR BL
-  clk_p          | PRIMARY        |  TR TL BR BL
-  sys_inst/clk_aud| PRIMARY        |  TR BL
-  por_reset      | LW             |  -
+  clk_p          | PRIMARY        |  TR BR BL
+  sys_inst/clk_aud| PRIMARY        |  TR TL BL
   hdmi_reset_sync[3]| LW             |  -
   u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/n4044_4| LW             |  -
+  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_100| LW             |  -
+  u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_104| LW             |  -
   u_hdmi/u_hdmi_0/true_hdmi_output.packet_picker/audio_sample_word_buffer_106| LW             |  -
   sys_inst/preset| LW             |  -
-  sys_inst/CPUUnit/cpu/n3973_3| LW             |  -
-  sys_inst/DSP32_inst/ip_10_9| LW             |  -
+  sys_inst/CPU_CE_Z| LW             |  -
+  sys_inst/CE    | LW             |  -
   clk_p5         | HCLK           | BANK4_BANK5_HCLK0
   ===========================================
 
