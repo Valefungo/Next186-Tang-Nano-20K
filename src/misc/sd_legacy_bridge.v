@@ -96,6 +96,10 @@ module sd_legacy_bridge (
     wire is_cmd17 = cmd_opcode[5:0] == 6'd17;
     wire is_cmd24 = cmd_opcode[5:0] == 6'd24;
 
+    // can't bit-select a literal constant directly (rejected by the
+    // Gowin synthesizer), hence this intermediate wire
+    wire [7:0] token_byte = 8'hfe; // SD data-start token
+
     // sd_card.v's outaddr/outbyte/outen are shared by every drive on the
     // bus; only react when sd_card.v is currently servicing *our* drive.
     wire my_turn = (rsrc_i == my_drive_index);
@@ -237,7 +241,7 @@ module sd_legacy_bridge (
                     ST_WAIT_XFER:
                         sd_miso <= 1'b1; // 0xFF filler while the real read is in flight
                     ST_TOKEN:
-                        sd_miso <= byte_done ? 1'b1 : 8'hfe[3'd6 - bitcnt];
+                        sd_miso <= byte_done ? 1'b1 : token_byte[3'd6 - bitcnt];
                     ST_DATA:
                         sd_miso <= (data_idx < 10'd512)
                                    ? (my_turn && outen_i && (outaddr_i == data_idx[8:0])
