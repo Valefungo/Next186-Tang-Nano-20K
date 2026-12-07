@@ -152,17 +152,16 @@ module sysctrl_pc (
             data_out <= {7'd0, sys_int};
 
           // ----------------------------------------------------------
-          // CMD 8 – READ_CFG: stream CFG_XML. The byte at `state==0`
-          // is read by the Companion but discarded (sys_get_config()'s
-          // first throwaway tx(0)); the real string starts at state==1
-          // and must restart cleanly from byte 0 every time a fresh
-          // CMD 8 transaction begins (sys_get_config() reads it twice:
-          // once to learn the length, once to actually fetch it) —
-          // satisfied here since this is a pure function of `state`,
-          // not something with left-over memory between transactions.
+          // CMD 8 – READ_CFG: stream CFG_XML. mcu_spi.v shifts out
+          // data_out during the byte *after* the strobe that set it,
+          // so what is written at state==0 (first payload byte, the
+          // MCU's discarded tx(0)) is what sys_get_config() reads next
+          // and checks for '<'. Same mapping as CMD 0 above. It's a
+          // pure function of `state`, so each of the two reads
+          // sys_get_config() does restarts from byte 0.
           // ----------------------------------------------------------
           if (command == 8'd8)
-            data_out <= (state == 9'd0) ? 8'h00 : cfg_byte(state - 9'd1);
+            data_out <= cfg_byte(state);
 
           // all other commands → return 0
         end
