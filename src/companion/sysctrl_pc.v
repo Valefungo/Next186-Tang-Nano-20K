@@ -46,9 +46,9 @@ module sysctrl_pc (
   reg [26:0] hold_timeout;
   reg [7:0]  setval_id;
 
-  // Core identification – arbitrary unique value so Companion logs it.
-  // 0x4E = 'N' for Next186
-  localparam [7:0] CORE_ID = 8'h4E;
+  // Core id 0 = generic core, like the other MiSTle cores (the companion
+  // warns "Is this an old legacy core?" for anything else).
+  localparam [7:0] CORE_ID = 8'h00;
 
   // ------------------------------------------------------------------
   // Built-in XML config, served over SPI_SYS_READ_CFG (CMD 8) so the
@@ -100,7 +100,7 @@ module sysctrl_pc (
       coldboot    <= 1'b1;
       sys_int     <= 1'b1;          // request attention after reset
       leds        <= 2'b00;
-      btn_irq_en  <= 1'b0;
+      btn_irq_en  <= 1'b1;
       cfg_read_done <= 1'b0;
       core_hold    <= 1'b1;
       hold_timeout <= HOLD_TIMEOUT;
@@ -127,19 +127,21 @@ module sysctrl_pc (
           state <= state + 9'd1;
 
           // ----------------------------------------------------------
-          // CMD 0 – STATUS
-          // sys_status_is_valid() (sysctrl.c) requires byte0=0x5c,
-          // byte1=0x42 as a fixed validity signature, THEN core id and
-          // coldboot — not core id first, that was this module's bug.
+          // CMD 0 – STATUS: 0x5c 0x42 validity signature, core id,
+          // coldboot. Reading it does NOT clear the coldboot flag: the
+          // companion learns about a newly loaded core through
+          // IRQ_CTRL/IRQ_SRC below and resets itself (NanoMig's
+          // sysctrl.v behaves the same way). It does prove a companion
+          // is talking to us, so from now on the CPU waits for its
+          // "ready" action instead of the no-companion timeout.
           // ----------------------------------------------------------
           if (command == 8'd0) begin
             if (state == 9'd0) data_out <= 8'h5c;
             if (state == 9'd1) data_out <= 8'h42;
             if (state == 9'd2) data_out <= CORE_ID;
             if (state == 9'd3) begin
-              data_out <= {7'd0, coldboot};
-              coldboot <= 1'b0;          // clear after first read
-              sys_int  <= 1'b0;
+              data_out     <= {7'd0, coldboot};
+              hold_timeout <= 27'd0;
             end
             if (state >= 9'd4) data_out <= 8'h00;
           end
@@ -157,7 +159,6 @@ module sysctrl_pc (
             if (state == 9'd0) begin
               data_out   <= {6'd0, buttons_d2};
               btn_irq_en <= 1'b1;        // re-arm edge detect
-              sys_int    <= 1'b0;
             end
           end
 
@@ -174,18 +175,23 @@ module sysctrl_pc (
           end
 
           // ----------------------------------------------------------
-          // CMD 5 – IRQ_CTRL (ack / mask)
+          // CMD 5 – IRQ_CTRL: first byte acks (bit 0 = sys irq), the
+          // reply is the pending mask (bit 0 sys, 1 hid, 3 sdc).
           // ----------------------------------------------------------
           if (command == 8'd5 && state == 9'd0) begin
-            sys_int  <= 1'b0;             // simple ack
+            if (data_in[0]) sys_int <= 1'b0;
             data_out <= {4'b0000, ~sdc_irq_n, 1'b0, ~hid_irq_n, sys_int};
           end
 
           // ----------------------------------------------------------
-          // CMD 6 – IRQ_SRC
+          // CMD 6 – IRQ_SRC: bit 0 coldboot (the companion resets itself
+          // to re-initialise for this core), bit 2 button change. Reading
+          // it acknowledges the coldboot notification, as in NanoMig.
           // ----------------------------------------------------------
-          if (command == 8'd6 && state == 9'd0)
-            data_out <= {7'd0, sys_int};
+          if (command == 8'd6 && state == 9'd0) begin
+            data_out <= {5'd0, ~btn_irq_en, 1'b0, coldboot};
+            coldboot <= 1'b0;
+          end
 
           // ----------------------------------------------------------
           // CMD 8 – READ_CFG: stream CFG_XML. mcu_spi.v shifts out

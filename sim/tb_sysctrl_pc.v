@@ -60,13 +60,32 @@ module tb;
     initial begin
         repeat (20) @(posedge clk); reset = 0; repeat (20) @(posedge clk);
 
-        // sys_status_is_valid()
+        // A running companion notices the newly loaded core: the IRQ line is
+        // low, sys_handle_interrupts() reads IRQ_CTRL (ack 0xff), then
+        // sys_handle_event() reads IRQ_SRC and must see the coldboot bit.
+        check(int_n == 0, "IRQ asserted after core load");
+        #500 ss = 0;
+        tx(8'h00, r); tx(8'h05, r); tx(8'hff, r); tx(8'h00, c);
+        #500 ss = 1;
+        check(c[0] == 1, "IRQ_CTRL reports sys irq pending");
+        #2000 ss = 0;
+        tx(8'h00, r); tx(8'h06, r); tx(8'h00, r); tx(8'h00, c);
+        #500 ss = 1;
+        check(c[0] == 1, "IRQ_SRC reports coldboot (companion resets itself)");
+        repeat (10) @(posedge clk);
+        check(int_n == 1, "IRQ released after ack");
+        #2000 ss = 0;
+        tx(8'h00, r); tx(8'h06, r); tx(8'h00, r); tx(8'h00, c);
+        #500 ss = 1;
+        check(c[0] == 0, "coldboot reported only once");
+
+        // after its reset: sys_status_is_valid()
         #500 ss = 0;
         tx(8'h00, r); tx(8'h00, r); tx(8'h00, r);
         tx(8'h00, b0); tx(8'h00, b1); tx(8'h00, id); tx(8'h00, cold);
         #500 ss = 1;
         $display("status: %02x %02x id=%02x cold=%02x", b0, b1, id, cold);
-        check(b0 == 8'h5c && b1 == 8'h42, "status magic 5c 42");
+        check(b0 == 8'h5c && b1 == 8'h42 && id == 8'h00, "status magic 5c 42, core id 0");
 
         // sys_get_config(), pass 1: length
         #2000 ss = 0;
