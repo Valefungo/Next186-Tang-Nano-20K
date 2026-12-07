@@ -28,11 +28,17 @@
         <File path="src/gowin_sdpb/gowin_sdpb_instmem.v" type="file.verilog" enable="1"/>
         <File path="src/gowin_sdpb/gowin_sdpb_instram.v" type="file.verilog" enable="1"/>
         <File path="src/gowin_sp/gowin_sp_256x8.v" type="file.verilog" enable="1"/>
-        <File path="src/hdmi/svo_defines.vh" type="file.verilog" enable="1"/>
-        <File path="src/hdmi/svo_enc.v" type="file.verilog" enable="1"/>
-        <File path="src/hdmi/svo_hdmi_out.v" type="file.verilog" enable="1"/>
-        <File path="src/hdmi/svo_tcard.v" type="file.verilog" enable="1"/>
-        <File path="src/hdmi/svo_tmds.v" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/tmds_channel.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/serializer.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/packet_picker.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/packet_assembler.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/audio_clock_regeneration_packet.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/audio_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/audio_sample_packet.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/auxiliary_video_information_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/hdmi.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi_mistle/hdmi_next186_wrapper.sv" type="file.verilog" enable="1"/>
         <File path="src/i2c_master_byte.v" type="file.verilog" enable="1"/>
         <File path="src/mem_controller.v" type="file.verilog" enable="1"/>
         <File path="src/opl3.v" type="file.verilog" enable="1"/>

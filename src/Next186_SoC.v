@@ -78,11 +78,6 @@ module Next186_SoC(
 	// "GPIO" as an implicit 1-bit net and GPIO[1:0] below fails to compile.
 	wire [7:0] GPIO;
 
-	// TMDS serial data from the OSER10 serializers, one bit per HDMI lane,
-	// fed to the differential output buffers below. Also needs an explicit
-	// declaration for the same reason.
-	wire [2:0] tmds_d;
-
 	// Normal board status LEDs: PLL lock + GPIO/SPI status.
 	// LED[0]: dedicated diagnostic bit -- lights up (and LATCHES, stays lit)
 	// the first time the video FIFO is ever caught empty/almost-empty while
@@ -168,7 +163,7 @@ wire breset = por_reset;
 wire resetn = !por_reset;
 wire clk_pixel = clk_p;
 wire [5:0] rout_sys, gout_sys, bout_sys;
-wire hsync_ns, vsync_ns, hblnk_ns;
+wire hsync_ns, vsync_ns, hblnk_ns, vmode480_sys;
 wire [7:0] led;
 
 // -------------------------------------------------------------------------
@@ -230,48 +225,31 @@ wire hdmi_resetn = hdmi_reset_sync[3];
 // -------------------------------------------------------------------------
 wire serdes_reset = ~hdmi_resetn; // active-high, feeds OSER10 RESET
 
-wire [9:0] tmds_d0, tmds_d1, tmds_d2;
-svo_tmds hdmi_enc0 (
-    .clk(clk_pixel),  .resetn(hdmi_resetn), .de(out_de),
-    .ctrl({out_vsync, out_hsync}), .din(hdmi_b), .dout(tmds_d0)
-);
-svo_tmds hdmi_enc1 (
-    .clk(clk_pixel),  .resetn(hdmi_resetn), .de(out_de),
-    .ctrl(2'b00), .din(hdmi_g), .dout(tmds_d1)
-);
-svo_tmds hdmi_enc2 (
-    .clk(clk_pixel),  .resetn(hdmi_resetn), .de(out_de),
-    .ctrl(2'b00), .din(hdmi_r), .dout(tmds_d2)
+// Real HDMI (with AVI/audio/source-description InfoFrames) via the
+// MiSTle-Dev family's shared hdmi.sv/tmds_channel.sv/serializer.sv, in
+// place of the old svo_hdmi_out/svo_enc/svo_tmds stack (plain DVI, no
+// InfoFrames at all — see src/hdmi_mistle/hdmi.sv's header for why).
+wire [2:0] hdmi_tmds;
+wire       hdmi_tmds_clock;
+
+hdmi_next186_wrapper u_hdmi (
+    .clk_pixel_x5(clk_p5),
+    .clk_pixel(clk_pixel),
+    .clk_audio(clk27M),
+    .reset(serdes_reset),
+    .vmode480(vmode480_sys),
+    .hsync_ext(out_hsync),
+    .vsync_ext(out_vsync),
+    .de_ext(out_de),
+    .rgb({hdmi_r, hdmi_g, hdmi_b}),
+    .tmds(hdmi_tmds),
+    .tmds_clock(hdmi_tmds_clock)
 );
 
-`ifndef SIMULATION
-OSER10 hdmi_serdes0 (
-    .Q(tmds_d[0]), .D0(tmds_d0[0]), .D1(tmds_d0[1]), .D2(tmds_d0[2]), .D3(tmds_d0[3]), .D4(tmds_d0[4]),
-    .D5(tmds_d0[5]), .D6(tmds_d0[6]), .D7(tmds_d0[7]), .D8(tmds_d0[8]), .D9(tmds_d0[9]),
-    .PCLK(clk_pixel), .FCLK(clk_p5), .RESET(serdes_reset)
-);
-OSER10 hdmi_serdes1 (
-    .Q(tmds_d[1]), .D0(tmds_d1[0]), .D1(tmds_d1[1]), .D2(tmds_d1[2]), .D3(tmds_d1[3]), .D4(tmds_d1[4]),
-    .D5(tmds_d1[5]), .D6(tmds_d1[6]), .D7(tmds_d1[7]), .D8(tmds_d1[8]), .D9(tmds_d1[9]),
-    .PCLK(clk_pixel), .FCLK(clk_p5), .RESET(serdes_reset)
-);
-OSER10 hdmi_serdes2 (
-    .Q(tmds_d[2]), .D0(tmds_d2[0]), .D1(tmds_d2[1]), .D2(tmds_d2[2]), .D3(tmds_d2[3]), .D4(tmds_d2[4]),
-    .D5(tmds_d2[5]), .D6(tmds_d2[6]), .D7(tmds_d2[7]), .D8(tmds_d2[8]), .D9(tmds_d2[9]),
-    .PCLK(clk_pixel), .FCLK(clk_p5), .RESET(serdes_reset)
-);
-
-ELVDS_OBUF hdmi_buf_clk (.I(clk_pixel), .O(tmds_clk_p), .OB(tmds_clk_n));
-ELVDS_OBUF hdmi_buf0     (.I(tmds_d[0]), .O(tmds_d_p[0]), .OB(tmds_d_n[0]));
-ELVDS_OBUF hdmi_buf1     (.I(tmds_d[1]), .O(tmds_d_p[1]), .OB(tmds_d_n[1]));
-ELVDS_OBUF hdmi_buf2     (.I(tmds_d[2]), .O(tmds_d_p[2]), .OB(tmds_d_n[2]));
-`else
-assign tmds_d = {tmds_d2[0], tmds_d1[0], tmds_d0[0]};
-assign tmds_clk_p = clk_pixel;
-assign tmds_clk_n = ~clk_pixel;
-assign tmds_d_p = tmds_d;
-assign tmds_d_n = ~tmds_d;
-`endif
+ELVDS_OBUF hdmi_buf_clk (.I(hdmi_tmds_clock), .O(tmds_clk_p), .OB(tmds_clk_n));
+ELVDS_OBUF hdmi_buf0     (.I(hdmi_tmds[0]), .O(tmds_d_p[0]), .OB(tmds_d_n[0]));
+ELVDS_OBUF hdmi_buf1     (.I(hdmi_tmds[1]), .O(tmds_d_p[1]), .OB(tmds_d_n[1]));
+ELVDS_OBUF hdmi_buf2     (.I(hdmi_tmds[2]), .O(tmds_d_p[2]), .OB(tmds_d_n[2]));
 
 wire [20:0] live_iaddr;
 wire [7:0] debug_status_unused;
@@ -319,6 +297,7 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 		.VGA_HSYNC(hsync_ns),
 		.VGA_VSYNC(vsync_ns),
 		.VGA_hblnk(hblnk_ns),
+		.VGA_vmode480(vmode480_sys),
 		.LED(led),
 		.BTN_RESET(breset),
 		.BTN_NMI(1'b0), // (!freeze_btn),

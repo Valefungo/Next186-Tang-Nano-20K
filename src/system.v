@@ -153,6 +153,7 @@ module system (
 		 input clk_pixel,
 		 output reg [5:0] VGA_R, VGA_G, VGA_B,
 		 output wire      VGA_HSYNC, VGA_VSYNC, VGA_hblnk,
+		 output           VGA_vmode480, // = v240[2]: selects VGA_SG's own 480-line vs. 400-line vertical timing, exposed so the HDMI encoder's self-generated raster (hdmi.sv) can stay in lockstep with it
 		 output frame_on,
 		 input BTN_RESET,	// Reset
 		 input BTN_NMI,		// NMI
@@ -280,6 +281,7 @@ module system (
 	assign VGA_HSYNC = raw_hsync;
 	assign VGA_VSYNC = raw_vsync;
 	assign VGA_hblnk = raw_hblnk || raw_vblnk;
+	assign VGA_vmode480 = v240[2];
 	reg [3:0]vga_hrzpan = 0;
 	wire [3:0]vga_hrzpan_req;
 	wire [9:0]hcount_pan = hcount + vga_hrzpan - 10'd17;
