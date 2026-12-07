@@ -630,7 +630,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	reg [15:0]NMIonIORQ_LO = 16'h0001;
 	reg [15:0]NMIonIORQ_HI = 16'h0000;
 
-	assign LED = {vga_underrun_latched, 2'b00, d_data, d_busy, d_req, d_irq, sd_img_mounted[2]};
+	assign LED = {vga_underrun_latched, 3'b000, sd_img_mounted[2], d_cmd4, d_cmd3, d_card};
 	assign frame_on = s_displ_on[16+vgatext[1]];
 
 	// ---------------------------------------------------------------------
@@ -1359,17 +1359,20 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	);
 	assign sdc_irq_n = ~sd_card_irq;
 
-	// Boot-disk (drive 2) bring-up diagnostics, shown on the board LEDs.
-	// Each flag latches the first time its event happens (cleared by reset).
-	reg d_irq = 1'b0, d_req = 1'b0, d_busy = 1'b0, d_data = 1'b0;
+	// Companion/SD bring-up diagnostics, shown on the board LEDs.
+	// d_card: card type reported by sd_card.v in the status byte it returns
+	// at the start of every SDC command ({card_stat, card_type, busy, err}).
+	// d_cmd3/d_cmd4 latch the first MCU sector read (companion reading the
+	// filesystem through the core) and the first "image inserted" command.
+	reg d_card = 1'b0, d_cmd3 = 1'b0, d_cmd4 = 1'b0, sdc_start_d = 1'b0;
 	always @(posedge clk_cpu) begin
+		sdc_start_d <= mcu_sdc_strobe && mcu_start;
+		if (sdc_start_d) d_card <= (mcu_sdc_din[3:2] != 2'b00);
 		if (preset) begin
-			d_irq <= 1'b0; d_req <= 1'b0; d_busy <= 1'b0; d_data <= 1'b0;
-		end else begin
-			if (sd_card_irq) d_irq <= 1'b1;
-			if (c_rstart) d_req <= 1'b1;
-			if (sd_rbusy && sd_rsrc == 3'd2) d_busy <= 1'b1;
-			if (sd_outen && sd_rsrc == 3'd2 && sd_outaddr == 9'd511) d_data <= 1'b1;
+			d_cmd3 <= 1'b0; d_cmd4 <= 1'b0;
+		end else if (mcu_sdc_strobe && mcu_start) begin
+			if (mcu_dout == 8'd3) d_cmd3 <= 1'b1;
+			if (mcu_dout == 8'd4 || mcu_dout == 8'd7) d_cmd4 <= 1'b1;
 		end
 	end
 

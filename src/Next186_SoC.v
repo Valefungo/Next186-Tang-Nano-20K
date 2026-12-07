@@ -279,10 +279,12 @@ wire ms_activity = (ms_act_cnt != 0);
 // LED[1] = USB Keyboard event received
 // LED[2] = USB Mouse event received
 // LED[5:3] = CPU heartbeat
-// Boot-disk bring-up diagnostics (active-low LEDs, lit = true):
-// LED0 SPI traffic, LED1 drive 2 mounted, LED2 sd_card irq raised,
-// LED3 read requested, LED4 request accepted (rbusy), LED5 sector received.
-assign LED = {~led[4], ~led[3], ~led[2], ~led[1], ~led[0], ~spi_activity};
+// Companion/SD bring-up diagnostics (active-low LEDs, lit = true):
+// LED0 SPI traffic, LED1 SD card initialised by sd_card.v, LED2 companion
+// read sectors (filesystem), LED3 companion read the whole XML config,
+// LED4 an image-inserted command arrived, LED5 drive 2 mounted.
+wire cfg_read_done;
+assign LED = {~led[3], ~led[2], ~cfg_read_done, ~led[1], ~led[0], ~spi_activity};
 
 	// Companion interface nets. Declared before the system instance that
 	// uses them: referencing them earlier made them implicit 1-bit nets
@@ -412,7 +414,8 @@ assign LED = {~led[4], ~led[3], ~led[2], ~led[1], ~led[0], ~spi_activity};
 		.hid_irq_n      (hid_irq_n),
 		.sdc_irq_n      (sdc_irq_n),
 		.int_out_n      (sys_irq_n),
-		.leds           (companion_leds)
+		.leds           (companion_leds),
+		.cfg_read_done  (cfg_read_done)
 	);
 
 	hid_pc u_hid_pc (

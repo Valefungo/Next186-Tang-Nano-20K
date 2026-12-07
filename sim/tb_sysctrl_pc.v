@@ -26,11 +26,11 @@ module tb;
         .mcu_dout(mcu_dout), .spi_activity(act)
     );
 
-    wire int_n; wire [1:0] leds;
+    wire int_n; wire [1:0] leds; wire cfg_done;
     sysctrl_pc sys (
         .clk(clk), .reset(reset),
         .data_in_strobe(sys_strobe), .data_in_start(start), .data_in(mcu_dout), .data_out(sys_din),
-        .buttons(2'b00), .hid_irq_n(1'b1), .sdc_irq_n(1'b1), .int_out_n(int_n), .leds(leds)
+        .buttons(2'b00), .hid_irq_n(1'b1), .sdc_irq_n(1'b1), .int_out_n(int_n), .leds(leds), .cfg_read_done(cfg_done)
     );
 
     task tx(input [7:0] b, output [7:0] r);
@@ -87,6 +87,7 @@ module tb;
         $display("config: %0s", xml);
         check(xml[(399-0)*8 +: 8] == "<" && xml[(399-359)*8 +: 8] == ">", "config text framed by < ... >");
 
+        check(cfg_done == 1, "cfg_read_done set");
         if (errors == 0) $display("ALL TESTS PASSED"); else $display("%0d TEST(S) FAILED", errors);
         $finish;
     end

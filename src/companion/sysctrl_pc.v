@@ -31,7 +31,10 @@ module sysctrl_pc (
   output           int_out_n,
 
   // optional LED mirror
-  output reg [1:0] leds
+  output reg [1:0] leds,
+
+  // bring-up diagnostic: the companion read the XML config up to its NUL
+  output reg       cfg_read_done
 );
 
   // Core identification – arbitrary unique value so Companion logs it.
@@ -86,6 +89,7 @@ module sysctrl_pc (
       sys_int     <= 1'b1;          // request attention after reset
       leds        <= 2'b00;
       btn_irq_en  <= 1'b0;
+      cfg_read_done <= 1'b0;
     end else begin
       // button edge detection → raise interrupt
       buttons_d  <= buttons;
@@ -160,8 +164,10 @@ module sysctrl_pc (
           // pure function of `state`, so each of the two reads
           // sys_get_config() does restarts from byte 0.
           // ----------------------------------------------------------
-          if (command == 8'd8)
+          if (command == 8'd8) begin
             data_out <= cfg_byte(state);
+            if (state == CFG_LEN - 1) cfg_read_done <= 1'b1;
+          end
 
           // all other commands → return 0
         end
