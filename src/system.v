@@ -630,7 +630,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	reg [15:0]NMIonIORQ_LO = 16'h0001;
 	reg [15:0]NMIonIORQ_HI = 16'h0000;
 
-	assign LED = {vga_underrun_latched, !cpu32_halt, AUD_L, AUD_R, planarreq, |sys_cmd_ack, ~SD_n_CS, HALT};
+	assign LED = {vga_underrun_latched, 2'b00, d_data, d_busy, d_req, d_irq, sd_img_mounted[2]};
 	assign frame_on = s_displ_on[16+vgatext[1]];
 
 	// ---------------------------------------------------------------------
@@ -1264,6 +1264,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	wire [8:0] sd_outaddr;
 	wire [7:0] sd_outbyte;
 	wire       sd_card_irq; // active-high from sd_card.v; sdc_irq_n is active-low
+	wire [7:0] sd_img_mounted;
 
 	wire [1:0]  ad_rstart, ad_wstart;
 	wire [31:0] ad_rsector;
@@ -1342,7 +1343,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		.data_in         (mcu_dout),
 		.data_out        (mcu_sdc_din),
 		.image_size      (),
-		.image_mounted   (),
+		.image_mounted   (sd_img_mounted),
 		.irq             (sd_card_irq),
 		.iack            (sd_iack),
 		.rstart          (sd_rstart),
@@ -1357,6 +1358,20 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		.outbyte         (sd_outbyte)
 	);
 	assign sdc_irq_n = ~sd_card_irq;
+
+	// Boot-disk (drive 2) bring-up diagnostics, shown on the board LEDs.
+	// Each flag latches the first time its event happens (cleared by reset).
+	reg d_irq = 1'b0, d_req = 1'b0, d_busy = 1'b0, d_data = 1'b0;
+	always @(posedge clk_cpu) begin
+		if (preset) begin
+			d_irq <= 1'b0; d_req <= 1'b0; d_busy <= 1'b0; d_data <= 1'b0;
+		end else begin
+			if (sd_card_irq) d_irq <= 1'b1;
+			if (c_rstart) d_req <= 1'b1;
+			if (sd_rbusy && sd_rsrc == 3'd2) d_busy <= 1'b1;
+			if (sd_outen && sd_rsrc == 3'd2 && sd_outaddr == 9'd511) d_data <= 1'b1;
+		end
+	end
 
 	soundwave sound_gen
 	(

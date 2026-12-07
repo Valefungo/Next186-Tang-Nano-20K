@@ -279,7 +279,26 @@ wire ms_activity = (ms_act_cnt != 0);
 // LED[1] = USB Keyboard event received
 // LED[2] = USB Mouse event received
 // LED[5:3] = CPU heartbeat
-assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led[7])};
+// Boot-disk bring-up diagnostics (active-low LEDs, lit = true):
+// LED0 SPI traffic, LED1 drive 2 mounted, LED2 sd_card irq raised,
+// LED3 read requested, LED4 request accepted (rbusy), LED5 sector received.
+assign LED = {~led[4], ~led[3], ~led[2], ~led[1], ~led[0], ~spi_activity};
+
+	// Companion interface nets. Declared before the system instance that
+	// uses them: referencing them earlier made them implicit 1-bit nets
+	// (Gowin EX3638 "already implicitly declared"), which can leave the
+	// 8-bit mcu_dout/mcu_sdc_din buses to sd_card.v a single bit wide.
+	wire        mcu_sys_strobe, mcu_hid_strobe, mcu_osd_strobe, mcu_sdc_strobe;
+	wire        mcu_start;
+	wire [7:0]  mcu_dout;
+	wire [7:0]  mcu_sys_din;
+	wire [7:0]  mcu_hid_din;
+	wire [7:0]  mcu_osd_din  = 8'h00;
+	wire [7:0]  mcu_sdc_din;
+	wire        sdc_irq_n;
+	wire        sys_irq_n;
+	wire        hid_irq_n;
+	wire [1:0]  companion_leds;
 
 	system sys_inst
 	(
@@ -359,17 +378,7 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 	// FPGA Companion interface (SPI slave + HID + SYSCTRL + SDC Storage)
 	// Pins match NanoMig / MiSTeryNano so existing RP2040 wiring works.
 	// -------------------------------------------------------------------------
-	wire        mcu_sys_strobe, mcu_hid_strobe, mcu_osd_strobe, mcu_sdc_strobe;
-	wire        mcu_start;
-	wire [7:0]  mcu_dout;
-	wire [7:0]  mcu_sys_din;
-	wire [7:0]  mcu_hid_din;
-	wire [7:0]  mcu_osd_din  = 8'h00;
-	wire [7:0]  mcu_sdc_din;
-	wire        sdc_irq_n;
-	wire        sys_irq_n;
-	wire        hid_irq_n;
-	wire [1:0]  companion_leds;
+	// (companion interface nets are declared above the system instance)
 
 	// Same clock domain as 8042 (clk_cpu = clk50m) → no CDC for inject_*.
 	mcu_spi u_mcu_spi (
