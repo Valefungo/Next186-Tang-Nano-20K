@@ -12,27 +12,27 @@
   <Part Number>: GW2AR-LV18QN88C8/I7
   <Device>: GW2AR-18
   <Device Version>: C
-  <Created Time>:Mon Dec  7 14:11:39 2026
+  <Created Time>:Mon Dec  7 17:27:30 2026
 
 
 2. PnR Details
 
   Running placement:
     Placement Phase 0: CPU time = 0h 0m 2s, Elapsed time = 0h 0m 2s
-    Placement Phase 1: CPU time = 0h 0m 0.552s, Elapsed time = 0h 0m 0.553s
+    Placement Phase 1: CPU time = 0h 0m 0.55s, Elapsed time = 0h 0m 0.555s
     Placement Phase 2: CPU time = 0h 0m 4s, Elapsed time = 0h 0m 4s
     Placement Phase 3: CPU time = 0h 0m 3s, Elapsed time = 0h 0m 3s
-    Total Placement: CPU time = 0h 0m 9s, Elapsed time = 0h 0m 9s
+    Total Placement: CPU time = 0h 0m 10s, Elapsed time = 0h 0m 10s
  Running routing:
     Routing Phase 0: CPU time = 0h 0m 0.004s, Elapsed time = 0h 0m 0.004s
-    Routing Phase 1: CPU time = 0h 0m 0.51s, Elapsed time = 0h 0m 0.513s
+    Routing Phase 1: CPU time = 0h 0m 0.569s, Elapsed time = 0h 0m 0.57s
     Routing Phase 2: CPU time = 0h 0m 6s, Elapsed time = 0h 0m 6s
     Routing Phase 3: CPU time = 0h 0m 0s, Elapsed time = 0h 0m 0s
     Total Routing: CPU time = 0h 0m 7s, Elapsed time = 0h 0m 7s
  Generate output files:
-    CPU time = 0h 0m 0.785s, Elapsed time = 0h 0m 0.814s
+    CPU time = 0h 0m 0.838s, Elapsed time = 0h 0m 0.846s
 
- Total Time and Memory Usage: CPU time = 0h 0m 16s, Elapsed time = 0h 0m 16s, Peak memory usage = 623MB
+ Total Time and Memory Usage: CPU time = 0h 0m 18s, Elapsed time = 0h 0m 18s, Peak memory usage = 624MB
 
 
 3. Resource Usage Summary
@@ -40,15 +40,15 @@
   --------------------------------------------------------------------------------
   Resources                   | Usage                               | Utilization
   --------------------------------------------------------------------------------
-  Logic                       | 10959/20736                         |  53%
-    --LUT,ALU,ROM16           | 10497(9513 LUT, 984 ALU, 0 ROM16)   | -
+  Logic                       | 11143/20736                         |  54%
+    --LUT,ALU,ROM16           | 10681(9695 LUT, 986 ALU, 0 ROM16)   | -
     --SSRAM(RAM16)            | 77                                  | -
-  Register                    | 3783/15915                          |  24%
+  Register                    | 3787/15915                          |  24%
     --Logic Register as Latch | 0/15552                             |  0%
-    --Logic Register as FF    | 3718/15552                          |  24%
+    --Logic Register as FF    | 3722/15552                          |  24%
     --I/O Register as Latch   | 0/363                               |  0%
     --I/O Register as FF      | 65/363                              |  18%
-  CLS                         | 7197/10368                          |  70%
+  CLS                         | 7196/10368                          |  70%
   I/O Port                    | 34/66                               |  52%
   I/O Buf                     | 30                                  | -
     --Input Buf               | 7                                   | -
@@ -91,7 +91,7 @@
   Clock Resource| Usage         | Utilization 
   ------------------------------------------
   PRIMARY       | 8/8           | 100%
-  LW            | 3/8           | 38%
+  LW            | 5/8           | 63%
   GCLK_PIN      | 2/5           | 40%
   CLKDIV        | 1/8           | 13%
   rPLL          | 2/2           | 100%
@@ -103,7 +103,7 @@
   -------------------------------------------
   Signal         | Global Clock   | Location
   -------------------------------------------
-  clk27M_d       | PRIMARY        |  BR BL
+  clk27M_d       | PRIMARY        |  TL BR BL
   mcu_spi_sck_d  | PRIMARY        |  BR BL
   clk_ps         | PRIMARY        |  TR TL BR BL
   O_sdram_clk_d  | PRIMARY        |  TR
@@ -112,7 +112,9 @@
   clk_p          | PRIMARY        |  TR TL BR BL
   sys_inst/clk_aud| PRIMARY        |  TL BL
   por_reset      | LW             |  -
+  serdes_rst_sync[1]| LW             |  -
   sys_inst/preset| LW             |  -
+  sys_inst/CPU_CE_Z| LW             |  -
   sys_inst/DSP32_inst/ip_10_9| LW             |  -
   clk_p5         | HCLK           | BANK4_BANK5_HCLK0
   ===========================================
