@@ -50,19 +50,19 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">Design File</td>
-<td>impl\gwsynthesis\Next186_S_20K.vg</td>
+<td>/home/fungostar/TangNanomig/Next186-Tang-Nano-20K/impl/gwsynthesis/Next186_S_20K.vg</td>
 </tr>
 <tr>
 <td class="label">Physical Constraints File</td>
-<td>src\Next186_SoC.cst</td>
+<td>/home/fungostar/TangNanomig/Next186-Tang-Nano-20K/src/Next186_SoC.cst</td>
 </tr>
 <tr>
 <td class="label">Timing Constraints File</td>
-<td>src\Next186_SoC.sdc</td>
+<td>/home/fungostar/TangNanomig/Next186-Tang-Nano-20K/src/Next186_SoC.sdc</td>
 </tr>
 <tr>
 <td class="label">Tool Version</td>
-<td>V1.9.11.03 Education</td>
+<td>V1.9.12.04</td>
 </tr>
 <tr>
 <td class="label">Part Number</td>
@@ -78,12 +78,12 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">Created Time</td>
-<td>Fri Sep 18 13:51:14 2026
+<td>Mon Dec  7 14:11:39 2026
 </td>
 </tr>
 <tr>
 <td class="label">Legal Announcement</td>
-<td>Copyright (C)2014-2025 Gowin Semiconductor Corporation. All rights reserved.</td>
+<td>Copyright (C)2014-2026 Gowin Semiconductor Corporation. All rights reserved.</td>
 </tr>
 </table>
 <h1><a name="Pin_Details">Pin Details</a></h1>
@@ -124,25 +124,6 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <td>NA</td>
 <td>NA</td>
 <td>OFF</td>
-<td>NA</td>
-<td>3.3</td>
-</tr>
-<tr>
-<td class="label">spi_miso</td>
-<td>-</td>
-<td>84/0</td>
-<td>Y</td>
-<td>in</td>
-<td>IOT6[A]</td>
-<td>-</td>
-<td>LVCMOS33</td>
-<td>NA</td>
-<td>DOWN</td>
-<td>ON</td>
-<td>NONE</td>
-<td>NA</td>
-<td>NA</td>
-<td>NA</td>
 <td>NA</td>
 <td>3.3</td>
 </tr>
@@ -261,12 +242,88 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <td>3.3</td>
 </tr>
 <tr>
-<td class="label">tmds_clk_p</td>
-<td>tmds_clk_n</td>
-<td>33,34/5</td>
+<td class="label">tmds_clk_n</td>
+<td>tmds_clk_p</td>
+<td>34/5</td>
 <td>Y</td>
 <td>out</td>
-<td>IOB24</td>
+<td>IOB24[B]</td>
+<td>-</td>
+<td>LVCMOS33D</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">tmds_clk_p</td>
+<td>tmds_clk_n</td>
+<td>33/5</td>
+<td>Y</td>
+<td>out</td>
+<td>IOB24[A]</td>
+<td>-</td>
+<td>LVCMOS33D</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">tmds_d_n[0]</td>
+<td>tmds_d_p[0]</td>
+<td>36/4</td>
+<td>Y</td>
+<td>out</td>
+<td>IOB30[B]</td>
+<td>GCLKC_4</td>
+<td>LVCMOS33D</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">tmds_d_n[1]</td>
+<td>tmds_d_p[1]</td>
+<td>38/4</td>
+<td>Y</td>
+<td>out</td>
+<td>IOB34[B]</td>
+<td>-</td>
+<td>LVCMOS33D</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">tmds_d_n[2]</td>
+<td>tmds_d_p[2]</td>
+<td>40/4</td>
+<td>Y</td>
+<td>out</td>
+<td>IOB40[B]</td>
 <td>-</td>
 <td>LVCMOS33D</td>
 <td>8</td>
@@ -282,10 +339,10 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <tr>
 <td class="label">tmds_d_p[0]</td>
 <td>tmds_d_n[0]</td>
-<td>35,36/4</td>
+<td>35/4</td>
 <td>Y</td>
 <td>out</td>
-<td>IOB30</td>
+<td>IOB30[A]</td>
 <td>GCLKT_4</td>
 <td>LVCMOS33D</td>
 <td>8</td>
@@ -301,10 +358,10 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <tr>
 <td class="label">tmds_d_p[1]</td>
 <td>tmds_d_n[1]</td>
-<td>37,38/4</td>
+<td>37/4</td>
 <td>Y</td>
 <td>out</td>
-<td>IOB34</td>
+<td>IOB34[A]</td>
 <td>-</td>
 <td>LVCMOS33D</td>
 <td>8</td>
@@ -320,10 +377,10 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <tr>
 <td class="label">tmds_d_p[2]</td>
 <td>tmds_d_n[2]</td>
-<td>39,40/4</td>
+<td>39/4</td>
 <td>Y</td>
 <td>out</td>
-<td>IOB40</td>
+<td>IOB40[A]</td>
 <td>-</td>
 <td>LVCMOS33D</td>
 <td>8</td>
@@ -774,88 +831,12 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <td>-</td>
 </tr>
 <tr>
-<td class="label">mmc_ncs</td>
-<td>-</td>
-<td>81/0</td>
-<td>Y</td>
-<td>out</td>
-<td>IOT17[B]</td>
-<td>-</td>
-<td>LVCMOS33</td>
-<td>8</td>
-<td>UP</td>
-<td>NA</td>
-<td>NA</td>
-<td>OFF</td>
-<td>NA</td>
-<td>NA</td>
-<td>NA</td>
-<td>3.3</td>
-</tr>
-<tr>
-<td class="label">spi_clk</td>
+<td class="label">sd_clk</td>
 <td>-</td>
 <td>83/0</td>
 <td>Y</td>
 <td>out</td>
 <td>IOT6[B]</td>
-<td>-</td>
-<td>LVCMOS33</td>
-<td>8</td>
-<td>UP</td>
-<td>NA</td>
-<td>NA</td>
-<td>OFF</td>
-<td>NA</td>
-<td>NA</td>
-<td>NA</td>
-<td>3.3</td>
-</tr>
-<tr>
-<td class="label">spi_mosi</td>
-<td>-</td>
-<td>82/0</td>
-<td>Y</td>
-<td>out</td>
-<td>IOT17[A]</td>
-<td>-</td>
-<td>LVCMOS33</td>
-<td>8</td>
-<td>UP</td>
-<td>NA</td>
-<td>NA</td>
-<td>OFF</td>
-<td>NA</td>
-<td>NA</td>
-<td>NA</td>
-<td>3.3</td>
-</tr>
-<tr>
-<td class="label">spi_pup[0]</td>
-<td>-</td>
-<td>80/0</td>
-<td>Y</td>
-<td>out</td>
-<td>IOT27[A]</td>
-<td>GCLKT_0</td>
-<td>LVCMOS33</td>
-<td>8</td>
-<td>NONE</td>
-<td>NA</td>
-<td>NA</td>
-<td>OFF</td>
-<td>NA</td>
-<td>NA</td>
-<td>NA</td>
-<td>3.3</td>
-</tr>
-<tr>
-<td class="label">spi_pup[1]</td>
-<td>-</td>
-<td>85/0</td>
-<td>Y</td>
-<td>out</td>
-<td>IOT4[B]</td>
 <td>-</td>
 <td>LVCMOS33</td>
 <td>8</td>
@@ -1686,6 +1667,101 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 <td>-</td>
 </tr>
 <tr>
+<td class="label">sd_cmd</td>
+<td>-</td>
+<td>82/0</td>
+<td>Y</td>
+<td>io</td>
+<td>IOT17[A]</td>
+<td>-</td>
+<td>LVCMOS33</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NONE</td>
+<td>OFF</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">sd_dat[0]</td>
+<td>-</td>
+<td>84/0</td>
+<td>Y</td>
+<td>io</td>
+<td>IOT6[A]</td>
+<td>-</td>
+<td>LVCMOS33</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NONE</td>
+<td>OFF</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">sd_dat[1]</td>
+<td>-</td>
+<td>85/0</td>
+<td>Y</td>
+<td>io</td>
+<td>IOT4[B]</td>
+<td>-</td>
+<td>LVCMOS33</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NONE</td>
+<td>OFF</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">sd_dat[2]</td>
+<td>-</td>
+<td>80/0</td>
+<td>Y</td>
+<td>io</td>
+<td>IOT27[A]</td>
+<td>GCLKT_0</td>
+<td>LVCMOS33</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NONE</td>
+<td>OFF</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
+<td class="label">sd_dat[3]</td>
+<td>-</td>
+<td>81/0</td>
+<td>Y</td>
+<td>io</td>
+<td>IOT17[B]</td>
+<td>-</td>
+<td>LVCMOS33</td>
+<td>8</td>
+<td>NONE</td>
+<td>NA</td>
+<td>NONE</td>
+<td>OFF</td>
+<td>NA</td>
+<td>NA</td>
+<td>NA</td>
+<td>3.3</td>
+</tr>
+<tr>
 <td class="label">ps2_kb_dat</td>
 <td>-</td>
 <td>28/5</td>
@@ -1763,15 +1839,15 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">85/0</td>
-<td>spi_pup[1]</td>
-<td>out</td>
+<td>sd_dat[1]</td>
+<td>io</td>
 <td>IOT4[B]</td>
 <td>-</td>
 <td>LVCMOS33</td>
 <td>8</td>
 <td>NONE</td>
 <td>NA</td>
-<td>NA</td>
+<td>NONE</td>
 <td>OFF</td>
 <td>NA</td>
 <td>NA</td>
@@ -1780,16 +1856,16 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">84/0</td>
-<td>spi_miso</td>
-<td>in</td>
+<td>sd_dat[0]</td>
+<td>io</td>
 <td>IOT6[A]</td>
 <td>-</td>
 <td>LVCMOS33</td>
-<td>NA</td>
-<td>DOWN</td>
-<td>ON</td>
+<td>8</td>
 <td>NONE</td>
 <td>NA</td>
+<td>NONE</td>
+<td>OFF</td>
 <td>NA</td>
 <td>NA</td>
 <td>NA</td>
@@ -1797,13 +1873,13 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">83/0</td>
-<td>spi_clk</td>
+<td>sd_clk</td>
 <td>out</td>
 <td>IOT6[B]</td>
 <td>-</td>
 <td>LVCMOS33</td>
 <td>8</td>
-<td>UP</td>
+<td>NONE</td>
 <td>NA</td>
 <td>NA</td>
 <td>OFF</td>
@@ -1814,15 +1890,15 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">82/0</td>
-<td>spi_mosi</td>
-<td>out</td>
+<td>sd_cmd</td>
+<td>io</td>
 <td>IOT17[A]</td>
 <td>-</td>
 <td>LVCMOS33</td>
 <td>8</td>
-<td>UP</td>
+<td>NONE</td>
 <td>NA</td>
-<td>NA</td>
+<td>NONE</td>
 <td>OFF</td>
 <td>NA</td>
 <td>NA</td>
@@ -1831,15 +1907,15 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">81/0</td>
-<td>mmc_ncs</td>
-<td>out</td>
+<td>sd_dat[3]</td>
+<td>io</td>
 <td>IOT17[B]</td>
 <td>-</td>
 <td>LVCMOS33</td>
 <td>8</td>
-<td>UP</td>
+<td>NONE</td>
 <td>NA</td>
-<td>NA</td>
+<td>NONE</td>
 <td>OFF</td>
 <td>NA</td>
 <td>NA</td>
@@ -1848,15 +1924,15 @@ table.detail_table th.label {  min-width: 8%; width: 8%; }
 </tr>
 <tr>
 <td class="label">80/0</td>
-<td>spi_pup[0]</td>
-<td>out</td>
+<td>sd_dat[2]</td>
+<td>io</td>
 <td>IOT27[A]</td>
 <td>GCLKT_0</td>
 <td>LVCMOS33</td>
 <td>8</td>
 <td>NONE</td>
 <td>NA</td>
-<td>NA</td>
+<td>NONE</td>
 <td>OFF</td>
 <td>NA</td>
 <td>NA</td>

@@ -1,38 +1,38 @@
-//Copyright (C)2014-2025 Gowin Semiconductor Corporation.
+//Copyright (C)2014-2026 Gowin Semiconductor Corporation.
 //All rights reserved.
 
 
 1. PnR Messages
 
   <Report Title>: PnR Report
-  <Design File>: impl\gwsynthesis\Next186_S_20K.vg
-  <Physical Constraints File>: src\Next186_SoC.cst
-  <Timing Constraints File>: src\Next186_SoC.sdc
-  <Tool Version>: V1.9.11.03 Education
+  <Design File>: /home/fungostar/TangNanomig/Next186-Tang-Nano-20K/impl/gwsynthesis/Next186_S_20K.vg
+  <Physical Constraints File>: /home/fungostar/TangNanomig/Next186-Tang-Nano-20K/src/Next186_SoC.cst
+  <Timing Constraints File>: /home/fungostar/TangNanomig/Next186-Tang-Nano-20K/src/Next186_SoC.sdc
+  <Tool Version>: V1.9.12.04
   <Part Number>: GW2AR-LV18QN88C8/I7
   <Device>: GW2AR-18
   <Device Version>: C
-  <Created Time>:Fri Sep 18 13:51:14 2026
+  <Created Time>:Mon Dec  7 14:11:39 2026
 
 
 2. PnR Details
 
   Running placement:
-    Placement Phase 0: CPU time = 0h 0m 7s, Elapsed time = 0h 0m 7s
-    Placement Phase 1: CPU time = 0h 0m 0.747s, Elapsed time = 0h 0m 0.746s
-    Placement Phase 2: CPU time = 0h 0m 10s, Elapsed time = 0h 0m 10s
-    Placement Phase 3: CPU time = 0h 0m 5s, Elapsed time = 0h 0m 5s
-    Total Placement: CPU time = 0h 0m 22s, Elapsed time = 0h 0m 22s
+    Placement Phase 0: CPU time = 0h 0m 2s, Elapsed time = 0h 0m 2s
+    Placement Phase 1: CPU time = 0h 0m 0.552s, Elapsed time = 0h 0m 0.553s
+    Placement Phase 2: CPU time = 0h 0m 4s, Elapsed time = 0h 0m 4s
+    Placement Phase 3: CPU time = 0h 0m 3s, Elapsed time = 0h 0m 3s
+    Total Placement: CPU time = 0h 0m 9s, Elapsed time = 0h 0m 9s
  Running routing:
-    Routing Phase 0: CPU time = 0h 0m 0.008s, Elapsed time = 0h 0m 0.008s
-    Routing Phase 1: CPU time = 0h 0m 1s, Elapsed time = 0h 0m 1s
-    Routing Phase 2: CPU time = 0h 0m 12s, Elapsed time = 0h 0m 12s
+    Routing Phase 0: CPU time = 0h 0m 0.004s, Elapsed time = 0h 0m 0.004s
+    Routing Phase 1: CPU time = 0h 0m 0.51s, Elapsed time = 0h 0m 0.513s
+    Routing Phase 2: CPU time = 0h 0m 6s, Elapsed time = 0h 0m 6s
     Routing Phase 3: CPU time = 0h 0m 0s, Elapsed time = 0h 0m 0s
-    Total Routing: CPU time = 0h 0m 14s, Elapsed time = 0h 0m 14s
+    Total Routing: CPU time = 0h 0m 7s, Elapsed time = 0h 0m 7s
  Generate output files:
-    CPU time = 0h 0m 4s, Elapsed time = 0h 0m 4s
+    CPU time = 0h 0m 0.785s, Elapsed time = 0h 0m 0.814s
 
- Total Time and Memory Usage: CPU time = 0h 0m 40s, Elapsed time = 0h 0m 40s, Peak memory usage = 405MB
+ Total Time and Memory Usage: CPU time = 0h 0m 16s, Elapsed time = 0h 0m 16s, Peak memory usage = 623MB
 
 
 3. Resource Usage Summary
@@ -40,27 +40,27 @@
   --------------------------------------------------------------------------------
   Resources                   | Usage                               | Utilization
   --------------------------------------------------------------------------------
-  Logic                       | 9820/20736                          |  48%
-    --LUT,ALU,ROM16           | 9310(8380 LUT, 930 ALU, 0 ROM16)    | -
-    --SSRAM(RAM16)            | 85                                  | -
-  Register                    | 3020/15915                          |  19%
+  Logic                       | 10959/20736                         |  53%
+    --LUT,ALU,ROM16           | 10497(9513 LUT, 984 ALU, 0 ROM16)   | -
+    --SSRAM(RAM16)            | 77                                  | -
+  Register                    | 3783/15915                          |  24%
     --Logic Register as Latch | 0/15552                             |  0%
-    --Logic Register as FF    | 2957/15552                          |  20%
+    --Logic Register as FF    | 3718/15552                          |  24%
     --I/O Register as Latch   | 0/363                               |  0%
-    --I/O Register as FF      | 63/363                              |  18%
-  CLS                         | 6371/10368                          |  62%
+    --I/O Register as FF      | 65/363                              |  18%
+  CLS                         | 7197/10368                          |  70%
   I/O Port                    | 34/66                               |  52%
   I/O Buf                     | 30                                  | -
-    --Input Buf               | 8                                   | -
-    --Output Buf              | 20                                  | -
-    --Inout Buf               | 2                                   | -
+    --Input Buf               | 7                                   | -
+    --Output Buf              | 16                                  | -
+    --Inout Buf               | 7                                   | -
   IOLOGIC                     | 6/121                               | 5%
     --OSER10                  | 3
-  BSRAM                       | 26/46                               | 57%
+  BSRAM                       | 27/46                               | 59%
     --SP                      | 6
     --SDPB                    | 9
     --SDPX9B                  | 1
-    --DPB                     | 4
+    --DPB                     | 5
     --pROM                    | 6
   DSP                         | 2.5/24                              | 11%
     --MULT18X18               | 1
@@ -104,13 +104,13 @@
   Signal         | Global Clock   | Location
   -------------------------------------------
   clk27M_d       | PRIMARY        |  BR BL
-  mcu_spi_sck_d  | PRIMARY        |  BR
+  mcu_spi_sck_d  | PRIMARY        |  BR BL
   clk_ps         | PRIMARY        |  TR TL BR BL
   O_sdram_clk_d  | PRIMARY        |  TR
-  clk_div3       | PRIMARY        |  TR TL BR BL
-  clk_p5         | PRIMARY        |  BR
+  clkoutd3_o     | PRIMARY        |  TR TL BR BL
+  clk_p5         | PRIMARY        |  BL
   clk_p          | PRIMARY        |  TR TL BR BL
-  sys_inst/clk_aud| PRIMARY        |  TR BR BL
+  sys_inst/clk_aud| PRIMARY        |  TL BL
   por_reset      | LW             |  -
   sys_inst/preset| LW             |  -
   sys_inst/DSP32_inst/ip_10_9| LW             |  -
@@ -124,17 +124,20 @@
 Port Name         | Diff Pair | Loc./Bank     | Constraint | Dir.  | Site     | CFG             | IO Type    | Drive | Pull Mode | PCI Clamp | Hysteresis | Open Drain | Vref       | Single Resistor | Diff Resistor | BankVccio 
 -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 clk27M            | -         | 4/7           | Y          | in    | IOL7[A]  | LPLL1_T_in      | LVCMOS33   | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
-spi_miso          | -         | 84/0          | Y          | in    | IOT6[A]  | -               | LVCMOS33   | NA    | DOWN      | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3       
 mcu_spi_csn       | -         | 56/3          | Y          | in    | IOR36[A] | SO/D1           | LVCMOS33   | NA    | UP        | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 mcu_spi_sck       | -         | 54/3          | Y          | in    | IOR38[A] | DIN/CLKHOLD_N   | LVCMOS33   | NA    | NONE      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 mcu_spi_mosi      | -         | 41/4          | Y          | in    | IOB43[A] | -               | LVCMOS33   | NA    | NONE      | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3       
 usart_rx          | -         | 70/1          | Y          | in    | IOT44[B] | -               | LVCMOS33   | NA    | DOWN      | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3       
 BTN[0]            | -         | 88/3          | Y          | in    | IOR30[A] | MODE0           | LVCMOS33   | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
 BTN[1]            | -         | 87/3          | Y          | in    | IOR30[B] | MODE1           | LVCMOS33   | NA    | DOWN      | ON        | NONE       | NA         | NA         | OFF             | NA            | 3.3       
-tmds_clk_p        | tmds_clk_n | 33,34/5       | Y          | out   | IOB24    | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_p[0]       | tmds_d_n[0] | 35,36/4       | Y          | out   | IOB30    | GCLKT_4         | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_p[1]       | tmds_d_n[1] | 37,38/4       | Y          | out   | IOB34    | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
-tmds_d_p[2]       | tmds_d_n[2] | 39,40/4       | Y          | out   | IOB40    | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_clk_n        | tmds_clk_p | 34/5          | Y          | out   | IOB24[B] | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_clk_p        | tmds_clk_n | 33/5          | Y          | out   | IOB24[A] | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_n[0]       | tmds_d_p[0] | 36/4          | Y          | out   | IOB30[B] | GCLKC_4         | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_n[1]       | tmds_d_p[1] | 38/4          | Y          | out   | IOB34[B] | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_n[2]       | tmds_d_p[2] | 40/4          | Y          | out   | IOB40[B] | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_p[0]       | tmds_d_n[0] | 35/4          | Y          | out   | IOB30[A] | GCLKT_4         | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_p[1]       | tmds_d_n[1] | 37/4          | Y          | out   | IOB34[A] | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
+tmds_d_p[2]       | tmds_d_n[2] | 39/4          | Y          | out   | IOB40[A] | -               | LVCMOS33D  | 8     | NONE      | NA        | NA         | NA         | NA         | NA              | NA            | 3.3       
 O_sdram_addr[0]   | -         | p67/2         | -          | out   | IOR14[A] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 O_sdram_addr[1]   | -         | p66/2         | -          | out   | IOR13[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 O_sdram_addr[2]   | -         | p65/2         | -          | out   | IOR14[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
@@ -158,11 +161,7 @@ O_sdram_dqm[0]    | -         | p14/7         | -          | out   | IOL12[A] | 
 O_sdram_dqm[1]    | -         | p76/2         | -          | out   | IOR11[A] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 O_sdram_dqm[2]    | -         | p29/7         | -          | out   | IOL18[A] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 O_sdram_dqm[3]    | -         | p61/2         | -          | out   | IOR15[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
-mmc_ncs           | -         | 81/0          | Y          | out   | IOT17[B] | -               | LVCMOS33   | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
-spi_clk           | -         | 83/0          | Y          | out   | IOT6[B]  | -               | LVCMOS33   | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
-spi_mosi          | -         | 82/0          | Y          | out   | IOT17[A] | -               | LVCMOS33   | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
-spi_pup[0]        | -         | 80/0          | Y          | out   | IOT27[A] | GCLKT_0         | LVCMOS33   | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
-spi_pup[1]        | -         | 85/0          | Y          | out   | IOT4[B]  | -               | LVCMOS33   | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
+sd_clk            | -         | 83/0          | Y          | out   | IOT6[B]  | -               | LVCMOS33   | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
 mcu_spi_miso      | -         | 42/4          | Y          | out   | IOB42[B] | -               | LVCMOS33   | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
 mcu_spi_irq       | -         | 51/3          | Y          | out   | IOR45[A] | RPLL2_T_in      | LVCMOS33   | 8     | UP        | NA        | NA         | OFF        | NA         | OFF             | NA            | 3.3       
 usart_tx          | -         | 69/1          | Y          | out   | IOT50[A] | -               | LVCMOS33   | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3       
@@ -206,6 +205,11 @@ IO_sdram_dq[28]   | -         | p53/2         | -          | io    | IOR18[A] | 
 IO_sdram_dq[29]   | -         | p52/2         | -          | io    | IOR18[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 IO_sdram_dq[30]   | -         | p49/3         | -          | io    | IOR44[A] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
 IO_sdram_dq[31]   | -         | p48/3         | -          | io    | IOR44[B] | -               | LVTTL33    | -     | UP        | -         | -          | -          | -          | -               | -             | -         
+sd_cmd            | -         | 82/0          | Y          | io    | IOT17[A] | -               | LVCMOS33   | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
+sd_dat[0]         | -         | 84/0          | Y          | io    | IOT6[A]  | -               | LVCMOS33   | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
+sd_dat[1]         | -         | 85/0          | Y          | io    | IOT4[B]  | -               | LVCMOS33   | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
+sd_dat[2]         | -         | 80/0          | Y          | io    | IOT27[A] | GCLKT_0         | LVCMOS33   | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
+sd_dat[3]         | -         | 81/0          | Y          | io    | IOT17[B] | -               | LVCMOS33   | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
 ps2_kb_dat        | -         | 28/5          | Y          | io    | IOB8[B]  | -               | LVCMOS33   | 8     | UP        | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
 ps2_kb_clk        | -         | 27/5          | Y          | io    | IOB8[A]  | -               | LVCMOS33   | 8     | UP        | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3       
 =========================================================================================================================================================================================================================
@@ -219,12 +223,12 @@ ps2_kb_clk        | -         | 27/5          | Y          | io    | IOB8[A]  | 
 Loc./Bank| Signal            | Dir.  | Site     | CFG             | IO Type  | Drive | Pull Mode | PCI Clamp | Hysteresis | Open Drain | Vref       | Single Resistor | Diff Resistor | Bank Vccio
 ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 86/0     | -                 | in    | IOT4[A]  | -               | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-85/0     | spi_pup[1]        | out   | IOT4[B]  | -               | LVCMOS33 | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3  
-84/0     | spi_miso          | in    | IOT6[A]  | -               | LVCMOS33 | NA    | DOWN      | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
-83/0     | spi_clk           | out   | IOT6[B]  | -               | LVCMOS33 | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3  
-82/0     | spi_mosi          | out   | IOT17[A] | -               | LVCMOS33 | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3  
-81/0     | mmc_ncs           | out   | IOT17[B] | -               | LVCMOS33 | 8     | UP        | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3  
-80/0     | spi_pup[0]        | out   | IOT27[A] | GCLKT_0         | LVCMOS33 | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3  
+85/0     | sd_dat[1]         | io    | IOT4[B]  | -               | LVCMOS33 | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3  
+84/0     | sd_dat[0]         | io    | IOT6[A]  | -               | LVCMOS33 | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3  
+83/0     | sd_clk            | out   | IOT6[B]  | -               | LVCMOS33 | 8     | NONE      | NA        | NA         | OFF        | NA         | NA              | NA            | 3.3  
+82/0     | sd_cmd            | io    | IOT17[A] | -               | LVCMOS33 | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3  
+81/0     | sd_dat[3]         | io    | IOT17[B] | -               | LVCMOS33 | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3  
+80/0     | sd_dat[2]         | io    | IOT27[A] | GCLKT_0         | LVCMOS33 | 8     | NONE      | NA        | NONE       | OFF        | NA         | NA              | NA            | 3.3  
 79/0     | -                 | in    | IOT27[B] | GCLKC_0         | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 77/1     | -                 | in    | IOT30[A] | GCLKT_1         | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
 76/1     | -                 | in    | IOT30[B] | GCLKC_1         | LVCMOS33 | NA    | UP        | ON        | NONE       | NA         | NA         | NA              | NA            | 3.3  
