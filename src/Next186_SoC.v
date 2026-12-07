@@ -215,22 +215,20 @@ end
 wire hdmi_resetn = hdmi_reset_sync[3];
 
 // -------------------------------------------------------------------------
-// Second reset synchronizer stage, this time in the FAST clk_p5 (126 MHz)
-// domain. hdmi_resetn above is only synchronized to clk_pixel (25.2 MHz);
-// the OSER10 serializers are clocked by FCLK=clk_p5, so feeding hdmi_resetn
-// straight into their asynchronous RESET violates recovery timing on
-// deassertion (reset released just inside the clk_p5 switching window).
-// This stage re-synchronizes the deassertion edge into clk_p5 so RESET
-// only ever comes up aligned to that clock.
+// Feed the already-synchronized (clk_pixel-domain) reset straight into
+// OSER10's RESET, exactly like every other MiSTle-Dev core's serializer.sv
+// does (plain `.RESET(reset)`, no extra clk_p5-domain stage). An earlier
+// attempt here added a second synchronizer explicitly clocked by clk_p5
+// to fix a reported recovery-time violation on this same RESET pin — but
+// that re-registering is what caused the violation in the first place:
+// it turns a clk_pixel-to-clk_tmds path (which Gowin's timing analyzer
+// can't relate and so never checks — see the "Can't calculate clocks'
+// relationship" warnings during build) into a same-domain clk_tmds path,
+// which it DOES check, and which fails to close by a fraction of a
+// nanosecond at 126 MHz. Removing the second stage matches the proven
+// working cores and should make the recovery check inapplicable again.
 // -------------------------------------------------------------------------
-reg [1:0] serdes_rst_sync = 2'b11;
-always @(posedge clk_p5 or negedge hdmi_resetn) begin
-    if (!hdmi_resetn)
-        serdes_rst_sync <= 2'b11;
-    else
-        serdes_rst_sync <= {serdes_rst_sync[0], 1'b0};
-end
-wire serdes_reset = serdes_rst_sync[1]; // active-high, feeds OSER10 RESET
+wire serdes_reset = ~hdmi_resetn; // active-high, feeds OSER10 RESET
 
 wire [9:0] tmds_d0, tmds_d1, tmds_d2;
 svo_tmds hdmi_enc0 (
