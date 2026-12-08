@@ -182,7 +182,7 @@ SCANCODE2   equ 1
 ;       f000h                   15000h
 
 
-RAMSize   equ    200h        ; 64KB segments
+RAMSize   equ    80h         ; 64KB segments (Tang Nano 20K: 8MB SDRAM)
 
 ; Graphics character set
 font8x8		equ	bios - 800h        
@@ -449,9 +449,9 @@ msgmouse    db 'PS2 Mouse detected', 13, 10, 0
 ;            db 'RAM: 32MB SDR 185Mhz 16bit', 13, 10
 ;            db 'Cache: 8KB, 4-way, 128x64 bytes data/inst', 13, 10
 ;			db 'HD0: ', 0
-bioscont    db 13, 10, '< Tang-Nano-9K > ver 2022 modified by hi631', 13, 10
-            db 'CPU: 80186 18MHz (18MIPS 36MHz 32bit bus)', 13, 10
-            db 'RAM: 1MB DDR 72MHz 16bit  ', 13, 10
+bioscont    db 13, 10, '< Tang-Nano-20K > ver 2026                 ', 13, 10
+            db 'CPU: 80186 16MHz + L1-Cache 2KB (2T-Hit) ', 13, 10
+            db 'RAM: 8MB SDR 65MHz 32bit  ', 13, 10
 			db 'HD0: ', 0
 
 ; ---------------------------- INT 07 ---------------------
@@ -1367,6 +1367,12 @@ setmode:
 		mov		word ptr PalOffset, offset PalVGA
 		jmp     setmode2
 setmode1:
+		cmp     al, 4*2         ; Tang Nano 20K port: CGA modes 4/5/6
+		jb      short setmode1nc
+		cmp     al, 6*2
+		ja      short setmode1nc
+		jmp     setcgamode
+setmode1nc:
 		cmp		al,	0dh*2
 		jne		short setmode12
 		mov		di, 08f14h	; 400 lines, 14h offset
@@ -1431,10 +1437,19 @@ setmode2:
 		mov     ActiveVideoMode, al
 		push    ax
 		push    cx
+		cmp     al, 4           ; CGA modes 4/5/6: reg 09h = 4109h
+		jb      short setmode2nc
+		cmp     al, 6
+		jbe     short setmode2cga
+setmode2nc:
 		and		al, 0bh		
 		cmp		al, 3
 		mov		ax, 4009h	; build the reg 09h data (lcr9 and repln) of VGA port 3d4h
 		sbb		ah, -1		; repln count (1 for graphic modes 0dh, 0eh, 13h)
+		jmp     short setmode2r
+setmode2cga:
+		mov     ax, 4109h
+setmode2r:
 		push	ax
 		push    ds
 		pop     es
@@ -1520,6 +1535,66 @@ setmodeexit:
 		popa
 nullproc:
 		ret        
+
+; --------------- Tang Nano 20K port: set CGA mode 4/5/6 (al = mode*2)
+setcgamode:
+		push    ax
+		mov     word ptr ds:[69h], offset PalVGA
+		mov     di, 8f14h
+		mov     bx, 0a30h       ; mode 4: 3D8h=0Ah, 3D9h=30h
+		cmp     al, 5*2
+		jne     short setcga1
+		mov     bh, 0eh         ; mode 5
+setcga1:
+		cmp     al, 6*2
+		jne     short setcga2
+		mov     bx, 1a3fh       ; mode 6
+setcga2:
+		mov     al, bh
+		mov     ds:[65h], al    ; CRT mode select
+		mov     dx, 3d8h
+		out     dx, al
+		mov     al, bl
+		mov     ds:[66h], al    ; CGA palette
+		inc     dx
+		out     dx, al
+		pop     ax
+		mov     ah, 5
+		mov     word ptr ds:[4ah], 28h
+		cmp     al, 6*2
+		jne     short setcga3
+		mov     ah, 3
+		mov     word ptr ds:[4ah], 50h
+setcga3:
+		mov     word ptr ds:[4ch], 4000h
+		mov     bx, 0b800h
+		mov     cx, 2000h
+		xor     si, si
+		jmp     setmode2
+
+; --------------- Tang Nano 20K port: fn 0Bh, set CGA palette / border
+setcgapal:      ; BH = 0: BL = background/border colour, BH = 1: BL = palette
+		push    ax
+		push    dx
+		mov     al, ds:[66h]
+		or      bh, bh
+		jne     short setcgapal1
+		and     al, 0e0h
+		and     bl, 1fh
+		or      al, bl
+		jmp     short setcgapal2
+setcgapal1:
+		and     al, 0dfh
+		test    bl, 1
+		je      short setcgapal2
+		or      al, 20h
+setcgapal2:
+		mov     ds:[66h], al
+		mov     dx, 3d9h
+		out     dx, al
+		pop     dx
+		pop     ax
+		ret
 
 ; --------------- fn 01h, set cursor shape and visibility
 cursor:     ; CH = start line (0-7), CH bit 5 = 1  -> cursor off
@@ -2407,7 +2482,7 @@ staticfunctable db  00001100b   ; video modes 2h, 3h supported
 
 	   
 vidtbl  dw  setmode, cursor, curpos, getcurpos, lightpen, apage, scrollup, scrolldn, readchar, writecharattr
-		dw  writechar, nullproc, nullproc, nullproc, writecharTTY, readmode
+		dw  writechar, setcgapal, nullproc, nullproc, writecharTTY, readmode
 		dw  pal, chargen, special, writestr, nullproc, nullproc, nullproc, nullproc, nullproc, nullproc, getdcc, querystatus, nullproc
 int10 endp
 
@@ -3106,7 +3181,7 @@ mouse_present:
 en_dis:
 		mov     ax, 02f5h   ; ah = invalid input
 		sub     al, bh
-		db      38h, 0e7h   ; cmp bh, ah (MASM encoding, JWasm would emit 3Ah FCh)
+		cmp     bh, ah
 		jnc     short errexit
 		mov     ah, al
 		call    sendcmd     ; enable/disable data reporting (CF = 1)
@@ -3397,7 +3472,7 @@ wf_loop:
 		cli
 		mov     al, KbdFlags4
 		and     al, AckReceived or LEDUpdate or SetRepeat
-		db      38h, 0e0h   ; cmp al, ah (MASM encoding)
+		cmp     al, ah
 		je      short wf_ok ; flag ok, CF=0
 		sti
 		in      al, dx      ; get vblank
@@ -3580,7 +3655,7 @@ dlybit:
 		sub     cx, 0a5bh  ;  (full bit)
 dly1:
 		in      al, 42h
-		db      38h, 0e8h   ; cmp al, ch (MASM encoding)
+		cmp     al, ch
 		in      al, 42h
 		jnz     short dly1
 		ret
