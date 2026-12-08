@@ -86,7 +86,11 @@ module Next186_CPU(
 	 output reg IFETCH,
 	 output FLUSH,
 	 output reg [2:0]ISIZE,
-	 output reg HALT
+	 output reg HALT,
+	 output [15:0]DBG_AX,	// debug: AX and SI for the loop analyser
+	 output [15:0]DBG_SI,
+	 output [15:0]DBG_BX,
+	 output [15:0]DBG_DX
     );
 	
 // connections	
@@ -115,6 +119,10 @@ module Next186_CPU(
 	wire [1:0]CXZ;
 	wire COUT; // adder carry out
 	wire DIVEXC; // exit carry for unsigned DIV 
+	assign DBG_AX = AX;
+	assign DBG_SI = SI;
+	assign DBG_BX = BX;
+	assign DBG_DX = DX;
 	
 // Registers
 	reg [7:0]FETCH[5:0];

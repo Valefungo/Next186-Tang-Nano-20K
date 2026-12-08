@@ -514,13 +514,13 @@ end
 
 // Rows A..D (y 352/384/416/448, 16 boxes each, leftmost = bit 15), for
 // finding what a hung program waits on:
-// Loop analyser (system.v), for a program hung in a tight loop:
-//  A (green=1/red=0)   loop start address, bits 15..0
-//  B (white=1/blue=0)  start address bits 20..16, 000, loop span in bytes
-//  C (green/red)       last data read address, bits 15..0
-//  D (white/blue)      data read address bits 20..16, then zeros
-//  E (green/red)       instruction bytes 0 and 1 at the loop start
-//  F (white/blue)      instruction bytes 2 and 3
+// Win 3.0 KERNEL GlobalInit trigger and loop analyser (system.v):
+//  E (green=1/red=0)   DX at the "dec dx" in GlobalInit's helper = heap end
+//  F (white=1/blue=0)  BX at GlobalInit = heap start
+//  A (green/red)       AX at GlobalInit
+//  B (white/blue)      code address bits 19..4 at the "dec dx" (0 = never hit)
+//  C (green/red)       AX at the hung loop start
+//  D (white/blue)      highest data address read in the loop, as a segment
 reg [15:0] dbg_rowA_p1, dbg_rowA_p, dbg_rowB_p1, dbg_rowB_p, dbg_rowE_p1, dbg_rowE_p, dbg_rowF_p1, dbg_rowF_p;
 reg [31:0] dbg_row1_p1, dbg_row1_p, dbg_row2_p1, dbg_row2_p;
 reg [10:0] dbg_x = 11'd0;
@@ -562,6 +562,10 @@ wire        dbg_row1  = (dbg_y >= 10'd416) && (dbg_y < 10'd440);
 wire        dbg_row2  = (dbg_y >= 10'd448) && (dbg_y < 10'd472);
 wire        dbg_bit1  = dbg_row1_p[15 - dbg_box];
 wire        dbg_bit2  = dbg_row2_p[15 - dbg_box];
+// Panel off by default: uncomment to draw it again. Unused, all of the
+// panel logic and the debug triggers in system.v are optimised away.
+// `define DEBUG_PANEL
+`ifdef DEBUG_PANEL
 assign dbg_rgb =
     (dbg_rowE && dbg_inbox) ? (dbg_bitE ? 24'h00ff00 : 24'hff0000) :
     (dbg_rowF && dbg_inbox) ? (dbg_bitF ? 24'hffffff : 24'h000060) :
@@ -570,6 +574,9 @@ assign dbg_rgb =
     (dbg_row1 && dbg_inbox) ? (dbg_bit1 ? 24'h00ff00 : 24'hff0000) :
     (dbg_row2 && dbg_inbox) ? (dbg_bit2 ? 24'hffffff : 24'h000060) :
     {hdmi_r, hdmi_g, hdmi_b};
+`else
+assign dbg_rgb = {hdmi_r, hdmi_g, hdmi_b};
+`endif
 
 endmodule
 

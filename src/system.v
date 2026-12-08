@@ -315,7 +315,7 @@ module system (
 	wire CE;
 	wire CE_186;
 	wire CPU_DBG_IFETCH, CPU_DBG_RAM_MREQ, CPU_DBG_CE186;
-wire [20:0] CPU_DBG_IADDR; wire [18:0] CPU_DBG_RAM_ADDR; wire [31:0] CPU_DBG_RAM_DOUT; wire [31:0] CPU_DBG_RAM_DIN; wire [47:0] CPU_DBG_INSTR; wire [15:0] CPU_DBG_CPU_DIN; wire CPU_DBG_CPU_MREQ; wire [20:0] CPU_DBG_CPU_ADDR;
+wire [20:0] CPU_DBG_IADDR; wire [18:0] CPU_DBG_RAM_ADDR; wire [31:0] CPU_DBG_RAM_DOUT; wire [31:0] CPU_DBG_RAM_DIN; wire [47:0] CPU_DBG_INSTR; wire [15:0] CPU_DBG_CPU_DIN; wire CPU_DBG_CPU_MREQ; wire [20:0] CPU_DBG_CPU_ADDR; wire [15:0] CPU_DBG_AX, CPU_DBG_SI, CPU_DBG_BX, CPU_DBG_DX;
 wire CPU_DBG_BOOT_CS; wire CPU_DBG_BIOS_CS; wire [31:0] CPU_DBG_ROM_DOUT;
 wire [7:0] CPU_DBG_SDRAM_STATE;
 	wire ddr_rd = 1'b0;
@@ -876,14 +876,15 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 
 	// Loop analyser, for programs that hang polling memory: every 16384
 	// CPU steps, if the instruction addresses stayed within 256 bytes of
-	// RAM below A0000h, keep that window's lowest address, its span, the
-	// last address the CPU read data from (cache hits included) and the
-	// first 4 instruction bytes at the lowest address.
+	// RAM below A0000h, keep that window's lowest address, its span, and
+	// the lowest and highest addresses the CPU read data from (cache hits
+	// included); AX and SI are sampled whenever the CPU is at the lowest
+	// address.
 	reg [13:0] lw_cnt = 14'd0;
-	reg [20:0] lw_min, lw_max, lw_rd;
-	reg [20:0] lp_min = 21'd0, lp_rd = 21'd0;
+	reg [20:0] lw_min, lw_max, lw_rdmin, lw_rdmax;
+	reg [20:0] lp_min = 21'd0, lp_rdmin = 21'd0, lp_rdmax = 21'd0;
 	reg [7:0]  lp_len = 8'd0;
-	reg [31:0] lp_ins = 32'd0;
+	reg [15:0] lp_ax = 16'd0, lp_si = 16'd0;
 	wire [20:0] lw_span = lw_max - lw_min;
 	always @(posedge clk_cpu) if (CPU_CE) begin
 		lw_cnt <= lw_cnt + 14'd1;
@@ -891,20 +892,46 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 			if (lw_span[20:8] == 13'd0 && lw_min < 21'h0a0000) begin
 				lp_min <= lw_min;
 				lp_len <= lw_span[7:0];
-				lp_rd  <= lw_rd;
+				lp_rdmin <= lw_rdmin;
+				lp_rdmax <= lw_rdmax;
 			end
 			lw_min <= CPU_DBG_IADDR;
 			lw_max <= CPU_DBG_IADDR;
-			lw_rd  <= 21'd0;
+			lw_rdmin <= 21'h1fffff;
+			lw_rdmax <= 21'd0;
 		end else begin
 			if (CPU_DBG_IADDR < lw_min) lw_min <= CPU_DBG_IADDR;
 			if (CPU_DBG_IADDR > lw_max) lw_max <= CPU_DBG_IADDR;
-			if (CPU_DBG_CPU_MREQ && !WR) lw_rd <= CPU_DBG_CPU_ADDR;
+			if (CPU_DBG_CPU_MREQ && !WR) begin
+				if (CPU_DBG_CPU_ADDR < lw_rdmin) lw_rdmin <= CPU_DBG_CPU_ADDR;
+				if (CPU_DBG_CPU_ADDR > lw_rdmax) lw_rdmax <= CPU_DBG_CPU_ADDR;
+			end
 		end
-		if (CPU_DBG_IADDR == lp_min) lp_ins <= CPU_DBG_INSTR[31:0];
+		if (CPU_DBG_IADDR == lp_min) begin
+			lp_ax <= CPU_DBG_AX;
+			lp_si <= CPU_DBG_SI;
+		end
 	end
-	assign DEBUG_LOOP = {lp_min[15:0], lp_min[20:16], 3'b000, lp_len, lp_rd[15:0], lp_rd[20:16], 11'd0,
-	                     lp_ins[7:0], lp_ins[15:8], lp_ins[23:16], lp_ins[31:24]};
+	// Instruction trigger: Windows 3.0 KERNEL global heap init, the
+	// "call 0c75d; mov [di+1Ah],di" (E8 AB 00 89 7D 1A) inside GlobalInit,
+	// where AX = arg, BX = heap start, DX = heap end (PSP:[2]).
+	// Second trigger, a few instructions later inside the called routine:
+	// "dec dx; and dl,0FEh; mov [bp-4],dx" (4A 80 E2 FE 89 56), where DX
+	// must already hold the heap end (the first one may sample DX one
+	// instruction early).
+	reg [15:0] bp_ax = 16'd0, bp_bx = 16'd0, bp_dx = 16'd0, bp_seg = 16'd0;
+	always @(posedge clk_cpu) if (CPU_CE) begin
+		if (CPU_DBG_INSTR == 48'h1a7d8900abe8) begin
+			bp_ax <= CPU_DBG_AX;
+			bp_bx <= CPU_DBG_BX;
+		end
+		if (CPU_DBG_INSTR == 48'h5689fee2804a) begin
+			bp_dx <= CPU_DBG_DX;
+			bp_seg <= CPU_DBG_IADDR[19:4];
+		end
+	end
+	// rows A..D, E, F (see Next186_SoC.v)
+	assign DEBUG_LOOP = {bp_ax, bp_seg, lp_ax, lp_rdmax[19:4], bp_dx, bp_bx};
 	assign DEBUG_LAST_MEM_ADDR = debug_last_mem_addr_r;
 	assign DEBUG_LAST_MEM_DATA = debug_last_mem_data_r;
 	assign DEBUG_LAST_MEM_WR = debug_last_mem_wr_r;
@@ -961,6 +988,10 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		 .DEBUG_CPU_DIN(CPU_DBG_CPU_DIN),
 		 .DEBUG_CPU_MREQ(CPU_DBG_CPU_MREQ),
 		 .DEBUG_CPU_ADDR(CPU_DBG_CPU_ADDR),
+		 .DEBUG_AX(CPU_DBG_AX),
+		 .DEBUG_SI(CPU_DBG_SI),
+		 .DEBUG_BX(CPU_DBG_BX),
+		 .DEBUG_DX(CPU_DBG_DX),
 		 .IORQ(IORQ),
 		 .WR(WR),
 		 .WORD(WORD),

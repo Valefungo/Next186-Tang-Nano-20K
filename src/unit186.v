@@ -75,6 +75,10 @@ module unit186(
 		output [15:0] DEBUG_CPU_DIN,
 		output DEBUG_CPU_MREQ,
 		output [20:0] DEBUG_CPU_ADDR,
+		output [15:0] DEBUG_AX,
+		output [15:0] DEBUG_SI,
+		output [15:0] DEBUG_BX,
+		output [15:0] DEBUG_DX,
 		output IORQ,
 		output WR,
 		output WORD,
@@ -202,7 +206,11 @@ wire [7:0]RAM_DOUT_ROT = RAM_DOUT_ROT_SHIFTED[7:0];
 		 .IFETCH(IFETCH), 
 		 .FLUSH(FLUSH), 
 		 .ISIZE(ISIZE), 
-		 .HALT(HALT)
+		 .HALT(HALT),
+		 .DBG_AX(DEBUG_AX),
+		 .DBG_SI(DEBUG_SI),
+		 .DBG_BX(DEBUG_BX),
+		 .DBG_DX(DEBUG_DX)
    );
 	 
 
