@@ -590,6 +590,11 @@ module Next186_CPU(
 				DISEL = 2'b10;			// ADDR
 				WE[1:0] = 2'b11;		// RASEL_HI/RASEL_LO
 				ALUOP = 31;				// PASS B
+				if(FETCH[0] == 8'h54) begin	// PUSH SP: store the decremented SP, as 8086/80186 do (a 286+ stores the old SP).
+					BASEL = 1'b1;			// RA = SP
+					ALUOP = 5'b01001;		// DEC, by 2 because INC2 = &DISEL
+					DISEL = 2'b11;			// memory data = SP register = ALU (SP - 2)
+				end
 				WR = 1'b1;
 				ISIZE = 1;
 			end
