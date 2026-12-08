@@ -289,7 +289,7 @@ mapi1:
 		xor     ax, ax
 		mov     cl, 80h
 		rep     stosw
-		mov		word ptr [si+00h], 3f8h	 ; COM1 base port address
+		; no COM1: the 8250 is not in this core (UART_8250 commented out in system.v)
 		mov		word ptr [si+08h], 378h	 ; LPT1 base port address
 		mov     byte ptr [si+10h], 25h   ; equipment word (color 80x25, PS2 mouse present, one diskette drive A:)
 		mov     word ptr [si+13h], 640   ; memory size in KB
@@ -3009,6 +3009,8 @@ int14 proc near
 		mov		si, dx
 		add		si, si
 		mov		dx, ComPort[si]
+		test	dx, dx
+		jz		short SNoPort	; no such port: timeout, like a real BIOS
 		OFFDX	LCR
 		mov		si, ax
 		in		al, dx
@@ -3026,6 +3028,9 @@ int14 proc near
 		jz		short GetPortStatus
 ;		dec		si
 ;		jz		short SetCharFormatExt
+		jmp		short SExit
+SNoPort:
+		mov		ah, 80h
 SExit:
 		pop		si
 		pop		dx
@@ -4584,6 +4589,6 @@ ENDIF
 		
 		db      0eah
 		dw      coldboot, 0f000h
-		db      '15/02/19'
-		db      0ffh, 0ffh, 0
+		db      '02/15/19'      ; BIOS date, mm/dd/yy
+		db      0, 0fch, 0      ; F000:FFFE model byte FCh = PC/AT (was FFh = 1981 IBM PC)
 end bios
