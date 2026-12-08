@@ -1,27 +1,39 @@
 // ====================================================================
-// sdc_pc_bridge.v - USB Floppy & Flash Storage Controller for Next186 SoC
-// Connects 80186 I/O ports 0x0270-0x0277 to the shared MiSTle-Dev
-// sd_card.v controller instead of talking to the FPGA Companion
-// directly (as the original sdc_pc.v did). Keeps the exact same
-// CPU-facing register interface as sdc_pc.v so nothing on the DOS/
-// driver side needs to change: only the backend differs — Floppy A:
-// and USB-Flash D: are now ordinary files on the same shared FAT32
-// card the other six MiSTle-Dev cores already use, resolved by the
-// companion via sd_card.v exactly like any other core's disk images,
-// instead of whatever separate source the original sdc_pc.v read from.
+// sdc_pc_bridge.v - sector access for drives 0 (A:) and 1 (D:)
 //
-// Provides the same 512-byte sector FIFO with 16-bit fast REP INSW /
-// OUTSW support, using the same 2x Gowin_SP_256x8 dedicated BSRAM
-// blocks as the original.
+// CPU side (I/O ports 0x270-0x277, used by the BIOS INT 13h for DL=00h
+// and DL=81h):
+//   270h  W: 01h read sector, 02h write sector, 03h reset FIFO pointer
+//         R: status  bit 0 busy, 1 drq (data ready), 2 error,
+//                    3 always 1, 4 image mounted on the selected drive,
+//                    7 not busy
+//   271h  W/R: bit 0 selects the drive (0 = A:, 1 = D:)
+//   272h-275h  W: sector number (LBA) bytes 0..3
+//              R: size of the selected drive's image in 512-byte
+//                 sectors, bytes 0..3 (0 = no image)
+//   276h  W/R: sector count (unused, one sector per command)
+//   277h  R/W: 512-byte sector buffer, 8 or 16 bit (REP INSW/OUTSW).
+//              Reading/writing advances the buffer pointer; command 03h
+//              or the end of a transfer resets it to 0.
+//
+// A write is: 03h, 512 bytes into 277h, LBA, 02h, wait until not busy.
+// A read is:  LBA, 01h, wait until not busy, 512 bytes from 277h.
+//
+// sd_card.v side follows NanoMig's paula_floppy.v (same as
+// sd_legacy_bridge.v): rstart/wstart are held until rbusy shows the
+// request was taken (the companion reads rstart and rsector live while
+// it services it), read bytes are captured from outen/outaddr/outbyte,
+// and writes are answered with inbyte = buffer[outaddr] one clock after
+// outaddr, like sd_card.v's own sector buffer. The transfer is over when
+// rbusy drops again.
 // ====================================================================
 
 `timescale 1ns / 1ps
 
 module sdc_pc_bridge (
-    input             clk,          // 21.6 MHz CPU clock
+    input             clk,
     input             reset,
 
-    // 80186 I/O bus interface (Ports 0x0270 - 0x0277) — unchanged from sdc_pc.v
     input             CS,
     input             WR,
     input             WORD,
@@ -30,185 +42,127 @@ module sdc_pc_bridge (
     output reg [15:0] dout,
     output            oe,
 
-    // sd_card.v sector interface: this module owns drive indices 0 (A:)
-    // and 1 (D:) of the shared 8-source bus. rstart_o/wstart_o are the
-    // two bits this module drives; rsector_o is only meaningful while
-    // one of them is set (sd_card.v serializes requests, only one
-    // source is ever active at a time in practice).
     output reg [1:0]  rstart_o,
     output reg [1:0]  wstart_o,
     output reg [31:0] rsector_o,
     input             rbusy,
     input             rdone,
 
-    // shared with every other drive on the same sd_card.v instance
     input       [2:0] rsrc_i,
-    input              outen_i,
-    input       [8:0]  outaddr_i,
-    input       [7:0]  outbyte_i,
-    output      [7:0]  inbyte_o,
+    input             outen_i,
+    input       [8:0] outaddr_i,
+    input       [7:0] outbyte_i,
+    output      [7:0] inbyte_o,
 
-    output            irq            // active-low IRQ to Pico (pin 51) — kept for pinout compatibility, driven inactive
+    // image size in 512-byte sectors for drives 0 and 1 (0 = none)
+    input      [31:0] size0_i,
+    input      [31:0] size1_i,
+
+    output            irq
 );
 
-    // CPU registers
-    reg        busy;
-    reg        drq;
-    reg        err;
-    reg        is_write;
-    reg        sel_drive;           // 0 = Floppy A:, 1 = USB Flash D:
+    reg        busy, drq, err, is_write, sel_drive, taken;
     reg [31:0] lba;
     reg [7:0]  sector_count;
-    reg [7:0]  cpu_ptr;             // 0..255 word pointer
-    reg        cpu_bodd;
-    reg        pending_req;
+    reg [7:0]  cpu_ptr;      // word pointer 0..255
+    reg        cpu_bodd;     // byte half for 8-bit accesses
+    reg        outaddr_lsb_d;
 
-    // sd_card.v write counter: there is no per-byte "give me the next
-    // write byte now" strobe exposed by sd_card.v/sd_rw.v, so writes are
-    // streamed from this local buffer at a fixed linear pace starting
-    // the moment wstart_o is accepted, same assumption as
-    // sd_legacy_bridge.v's write path — needs checking against sd_rw.v's
-    // actual write timing before being trusted on real hardware.
-    reg [8:0]  wr_ptr;
+    assign oe  = CS && ~WR;
+    assign irq = 1'b1;
 
-    assign oe = CS && ~WR;
-    assign irq = 1'b1; // no more direct IRQ to the companion; nothing polls this path anymore
+    wire        my_turn = (rsrc_i == {2'b00, sel_drive});
+    wire [31:0] sel_size = sel_drive ? size1_i : size0_i;
 
-    wire my_turn = (rsrc_i[1:0] == {1'b0, sel_drive}); // drive 0 or 1, never 2 (that's the boot C: bridge)
+    // ---------------- sector buffer: even bytes in lo, odd in hi ----------------
+    wire fill_wr = busy && !is_write && my_turn && outen_i;
+    wire cpu_wr  = !busy && CS && WR && (addr == 3'd7);
 
-    // ----------------------------------------------------------------
-    // 512-byte Sector Buffer using 2x Gowin_SP_256x8 BSRAM Primitives
-    // Bank Low (even bytes) + Bank High (odd bytes) — unchanged from sdc_pc.v
-    // ----------------------------------------------------------------
-    wire [7:0] fill_addr = outaddr_i[8:1];
-    wire [7:0] ram_addr  = busy ? (is_write ? wr_ptr[8:1] : fill_addr) : cpu_ptr;
-
-    wire fill_wr = my_turn && outen_i && !is_write;
-    wire cpu_wr  = CS && WR && (addr == 3'd7);
-
+    wire [7:0] ram_addr = busy ? outaddr_i[8:1] : cpu_ptr;
     wire wre_lo = busy ? (fill_wr && ~outaddr_i[0]) : (cpu_wr && (WORD || ~cpu_bodd));
     wire wre_hi = busy ? (fill_wr &&  outaddr_i[0]) : (cpu_wr && (WORD ||  cpu_bodd));
-
     wire [7:0] din_lo = busy ? outbyte_i : din[7:0];
     wire [7:0] din_hi = busy ? outbyte_i : (WORD ? din[15:8] : din[7:0]);
-
-    wire [7:0] dout_lo;
-    wire [7:0] dout_hi;
+    wire [7:0] dout_lo, dout_hi;
 
     Gowin_SP_256x8 ram_lo_inst (
-        .dout(dout_lo),
-        .clk(clk),
-        .oce(1'b1),
-        .ce(1'b1),
-        .reset(reset),
-        .wre(wre_lo),
-        .ad(ram_addr),
-        .din(din_lo)
+        .dout(dout_lo), .clk(clk), .oce(1'b1), .ce(1'b1), .reset(reset),
+        .wre(wre_lo), .ad(ram_addr), .din(din_lo)
+    );
+    Gowin_SP_256x8 ram_hi_inst (
+        .dout(dout_hi), .clk(clk), .oce(1'b1), .ce(1'b1), .reset(reset),
+        .wre(wre_hi), .ad(ram_addr), .din(din_hi)
     );
 
-    Gowin_SP_256x8 ram_hi_inst (
-        .dout(dout_hi),
-        .clk(clk),
-        .oce(1'b1),
-        .ce(1'b1),
-        .reset(reset),
-        .wre(wre_hi),
-        .ad(ram_addr),
-        .din(din_hi)
-    );
+    // the RAM output is one clock behind ram_addr, so pick the lane with
+    // the delayed outaddr bit (sd_rw.v expects inbyte one clock after outaddr)
+    always @(posedge clk) outaddr_lsb_d <= outaddr_i[0];
+    assign inbyte_o = outaddr_lsb_d ? dout_hi : dout_lo;
 
     wire [15:0] cpu_fifo_q = {dout_hi, dout_lo};
-    assign inbyte_o = wr_ptr[0] ? dout_hi : dout_lo;
-
-    // ----------------------------------------------------------------
-    // CPU Read Port Bus Mux — unchanged from sdc_pc.v
-    // ----------------------------------------------------------------
-    wire [15:0] status_reg = {8'h00, ~busy, 2'b00, 1'b0, 1'b1, err, drq, busy};
+    wire [7:0]  status = {~busy, 2'b00, (sel_size != 32'd0), 1'b1, err, drq, busy};
 
     always @(*) begin
         case (addr)
-            3'd0: dout = status_reg;
+            3'd0: dout = {8'h00, status};
             3'd1: dout = {15'd0, sel_drive};
-            3'd2: dout = {8'h00, lba[7:0]};
-            3'd3: dout = {8'h00, lba[15:8]};
-            3'd4: dout = {8'h00, lba[23:16]};
-            3'd5: dout = {8'h00, lba[31:24]};
+            3'd2: dout = {8'h00, sel_size[7:0]};
+            3'd3: dout = {8'h00, sel_size[15:8]};
+            3'd4: dout = {8'h00, sel_size[23:16]};
+            3'd5: dout = {8'h00, sel_size[31:24]};
             3'd6: dout = {8'h00, sector_count};
-            3'd7: dout = WORD ? cpu_fifo_q : (cpu_bodd ? {8'h00, cpu_fifo_q[15:8]} : {8'h00, cpu_fifo_q[7:0]});
-            default: dout = 16'h0000;
+            default: dout = WORD ? cpu_fifo_q : {8'h00, cpu_bodd ? cpu_fifo_q[15:8] : cpu_fifo_q[7:0]};
         endcase
     end
 
-    // ----------------------------------------------------------------
-    // Control State Machine
-    // ----------------------------------------------------------------
     always @(posedge clk) begin
         if (reset) begin
-            busy         <= 1'b0;
-            drq          <= 1'b0;
-            err          <= 1'b0;
-            is_write     <= 1'b0;
-            sel_drive    <= 1'b0;
-            lba          <= 32'd0;
-            sector_count <= 8'd1;
-            cpu_ptr      <= 8'd0;
-            cpu_bodd     <= 1'b0;
-            pending_req  <= 1'b0;
-            rstart_o     <= 2'b00;
-            wstart_o     <= 2'b00;
-            rsector_o    <= 32'd0;
-            wr_ptr       <= 9'd0;
+            busy <= 1'b0; drq <= 1'b0; err <= 1'b0; is_write <= 1'b0;
+            sel_drive <= 1'b0; taken <= 1'b0;
+            lba <= 32'd0; sector_count <= 8'd1;
+            cpu_ptr <= 8'd0; cpu_bodd <= 1'b0;
+            rstart_o <= 2'b00; wstart_o <= 2'b00; rsector_o <= 32'd0;
         end else begin
-            // ------------------------------------------------------------
-            // CPU Port Control — unchanged from sdc_pc.v
-            // ------------------------------------------------------------
-            if (CS && WR) begin
+            // ---------------- CPU registers ----------------
+            if (CS && WR && !busy) begin
                 case (addr)
-                    3'd0: begin
-                        if (din[7:0] == 8'h01) begin
-                            // CMD: READ SECTOR
-                            busy        <= 1'b1;
-                            drq         <= 1'b0;
-                            err         <= 1'b0;
-                            is_write    <= 1'b0;
-                            cpu_ptr     <= 8'd0;
-                            cpu_bodd    <= 1'b0;
-                            pending_req <= 1'b1;
-                        end else if (din[7:0] == 8'h02) begin
-                            // CMD: WRITE SECTOR
-                            busy        <= 1'b1;
-                            drq         <= 1'b0;
-                            err         <= 1'b0;
-                            is_write    <= 1'b1;
-                            cpu_ptr     <= 8'd0;
-                            cpu_bodd    <= 1'b0;
-                            pending_req <= 1'b1;
-                        end else if (din[7:0] == 8'h03) begin
-                            // CMD: RESET FIFO / CONTROLLER
-                            busy        <= 1'b0;
-                            drq         <= 1'b1;
-                            err         <= 1'b0;
-                            is_write    <= 1'b0;
-                            cpu_ptr     <= 8'd0;
-                            cpu_bodd    <= 1'b0;
-                            pending_req <= 1'b0;
+                    3'd0: case (din[7:0])
+                        // No image on the selected drive: fail at once. A
+                        // request sd_card.v can't get served stays pending
+                        // there and its busy flag would stall C: as well.
+                        8'h01, 8'h02: if (sel_size == 32'd0) begin
+                            drq <= 1'b0;
+                            err <= 1'b1;
+                        end else begin
+                            is_write  <= (din[7:0] == 8'h02);
+                            busy      <= 1'b1;
+                            drq       <= 1'b0;
+                            err       <= 1'b0;
+                            taken     <= 1'b0;
+                            rsector_o <= lba;
+                            if (din[7:0] == 8'h02) wstart_o[sel_drive] <= 1'b1;
+                            else                   rstart_o[sel_drive] <= 1'b1;
                         end
-                    end
+                        8'h03: begin
+                            drq      <= 1'b0;
+                            err      <= 1'b0;
+                            cpu_ptr  <= 8'd0;
+                            cpu_bodd <= 1'b0;
+                        end
+                        default: ;
+                    endcase
                     3'd1: sel_drive    <= din[0];
                     3'd2: lba[7:0]     <= din[7:0];
                     3'd3: lba[15:8]    <= din[7:0];
                     3'd4: lba[23:16]   <= din[7:0];
                     3'd5: lba[31:24]   <= din[7:0];
                     3'd6: sector_count <= din[7:0];
-                    3'd7: begin
-                        if (WORD) cpu_ptr <= cpu_ptr + 8'd1;
-                        else begin
-                            cpu_bodd <= ~cpu_bodd;
-                            if (cpu_bodd) cpu_ptr <= cpu_ptr + 8'd1;
-                        end
-                    end
+                    default: ;
                 endcase
-            end else if (CS && ~WR && addr == 3'd7) begin
+            end
+
+            // buffer pointer for 277h accesses (reads and writes)
+            if (CS && !busy && addr == 3'd7) begin
                 if (WORD) cpu_ptr <= cpu_ptr + 8'd1;
                 else begin
                     cpu_bodd <= ~cpu_bodd;
@@ -216,35 +170,20 @@ module sdc_pc_bridge (
                 end
             end
 
-            // ------------------------------------------------------------
-            // sd_card.v request/response handling
-            // ------------------------------------------------------------
-            if (pending_req && rstart_o == 2'b00 && wstart_o == 2'b00) begin
-                // issue the request onto the correct bit of the shared bus
-                rsector_o <= lba;
-                if (is_write) begin
-                    wstart_o[sel_drive] <= 1'b1;
-                    wr_ptr              <= 9'd0;
-                end else
-                    rstart_o[sel_drive] <= 1'b1;
+            // ---------------- sd_card.v request ----------------
+            if ((rstart_o != 2'b00 || wstart_o != 2'b00) && my_turn && rbusy) begin
+                rstart_o <= 2'b00;
+                wstart_o <= 2'b00;
+                taken    <= 1'b1;
             end
 
-            if (my_turn && rdone) begin
-                // read: sd_card.v has just streamed the full sector into
-                // our local buffer via outen_i/outaddr_i/outbyte_i above;
-                // write: sd_card.v/sd_rw.v has just finished writing the
-                // sector we streamed out via inbyte_o.
-                rstart_o[sel_drive] <= 1'b0;
-                wstart_o[sel_drive] <= 1'b0;
-                busy                <= 1'b0;
-                drq                 <= 1'b1;
-                pending_req         <= 1'b0;
-                cpu_ptr             <= 8'd0;
-                cpu_bodd            <= 1'b0;
+            if (busy && taken && !rbusy) begin
+                busy     <= 1'b0;
+                taken    <= 1'b0;
+                drq      <= !is_write;
+                cpu_ptr  <= 8'd0;
+                cpu_bodd <= 1'b0;
             end
-
-            if (is_write && wstart_o[sel_drive] && wr_ptr < 9'd511)
-                wr_ptr <= wr_ptr + 9'd1;
         end
     end
 

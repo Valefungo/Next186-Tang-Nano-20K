@@ -1293,6 +1293,38 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	// to self-clear instead.
 	wire sd_iack = mcu_sdc_strobe && mcu_start && (mcu_dout == 8'h01);
 
+	// Image sizes of drives 0/1 for the BIOS (sdc_pc_bridge 272h-275h),
+	// taken from the companion's "inserted" command to sd_card.v (SDC
+	// cmd 4: drive, then the size in bytes, big-endian; size 0 = removed).
+	reg [31:0] img_size0 = 32'd0, img_size1 = 32'd0;
+	reg [31:0] ins_size = 32'd0;
+	reg [7:0]  ins_drive = 8'd0;
+	reg [2:0]  ins_cnt = 3'd0;
+	reg        ins_cmd = 1'b0;
+	always @(posedge clk_cpu) begin
+		if (mcu_sdc_strobe) begin
+			if (mcu_start) begin
+				ins_cmd <= (mcu_dout == 8'd4);
+				ins_cnt <= 3'd0;
+			end else if (ins_cmd) begin
+				ins_cnt <= ins_cnt + 3'd1;
+				case (ins_cnt)
+					3'd0: ins_drive <= mcu_dout;
+					3'd1: ins_size[31:24] <= mcu_dout;
+					3'd2: ins_size[23:16] <= mcu_dout;
+					3'd3: ins_size[15:8]  <= mcu_dout;
+					3'd4: begin
+						// bytes = {ins_size[31:8], mcu_dout}, in 512-byte sectors
+						if (ins_drive == 8'd0) img_size0 <= {9'd0, ins_size[31:9]};
+						if (ins_drive == 8'd1) img_size1 <= {9'd0, ins_size[31:9]};
+						ins_cmd <= 1'b0;
+					end
+					default: ins_cmd <= 1'b0;
+				endcase
+			end
+		end
+	end
+
 	sdc_pc_bridge u_sdc_pc (
 		.clk        (clk_cpu),
 		.reset      (preset),
@@ -1313,6 +1345,8 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		.outaddr_i  (sd_outaddr),
 		.outbyte_i  (sd_outbyte),
 		.inbyte_o   (ad_inbyte),
+		.size0_i    (img_size0),
+		.size1_i    (img_size1),
 		.irq        ()
 	);
 
