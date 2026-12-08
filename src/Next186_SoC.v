@@ -324,7 +324,9 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 	wire        core_hold;
 	wire [7:0]  dbg_sd;
 	wire [15:0] dbg_in_port, dbg_io_data;	// last IN port; {last IN value, last OUT port[7:0]}
-	wire [15:0] dbg_kbc;	// {last byte written to 64h, last byte written to 60h}
+	wire [15:0] dbg_kbc;	// {last OUT data, last value read from 64h}
+	wire [15:0] dbg_out_iaddr;	// fetch address 16..1 of the last OUT
+	wire [95:0] dbg_loop;	// loop analyser, see system.v
 
 	system sys_inst
 	(
@@ -340,6 +342,8 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 		.DEBUG_LAST_IO_PORT(dbg_in_port),
 		.DEBUG_LAST_IO_DATA(dbg_io_data),
 		.DEBUG_KBC(dbg_kbc),
+		.DEBUG_OUT_IADDR(dbg_out_iaddr),
+		.DEBUG_LOOP(dbg_loop),
 		.DEBUG_STATUS(debug_status_unused),
 		.VGA_HSYNC(hsync_ns),
 		.VGA_VSYNC(vsync_ns),
@@ -510,23 +514,30 @@ end
 
 // Rows A..D (y 352/384/416/448, 16 boxes each, leftmost = bit 15), for
 // finding what a hung program waits on:
-//  A (green=1/red=0)   last port read with IN, bits 15..0
-//  B (white=1/blue=0)  value that IN returned (7..0), then last OUT port (7..0)
-//  C (green/red)       CPU instruction address bits 20..5 (linear)
-//  D (white/blue)      last byte written to 64h (8042 command), last byte written to 60h
-reg [15:0] dbg_rowA_p1, dbg_rowA_p, dbg_rowB_p1, dbg_rowB_p;
+// Loop analyser (system.v), for a program hung in a tight loop:
+//  A (green=1/red=0)   loop start address, bits 15..0
+//  B (white=1/blue=0)  start address bits 20..16, 000, loop span in bytes
+//  C (green/red)       last data read address, bits 15..0
+//  D (white/blue)      data read address bits 20..16, then zeros
+//  E (green/red)       instruction bytes 0 and 1 at the loop start
+//  F (white/blue)      instruction bytes 2 and 3
+reg [15:0] dbg_rowA_p1, dbg_rowA_p, dbg_rowB_p1, dbg_rowB_p, dbg_rowE_p1, dbg_rowE_p, dbg_rowF_p1, dbg_rowF_p;
 reg [31:0] dbg_row1_p1, dbg_row1_p, dbg_row2_p1, dbg_row2_p;
 reg [10:0] dbg_x = 11'd0;
 reg [9:0]  dbg_y = 10'd0;
 reg        dbg_de_d = 1'b0, dbg_vs_d = 1'b0;
 always @(posedge clk_pixel) begin
-    dbg_rowA_p1 <= dbg_in_port;
+    dbg_rowA_p1 <= dbg_loop[95:80];
     dbg_rowA_p  <= dbg_rowA_p1;
-    dbg_rowB_p1 <= dbg_io_data;
+    dbg_rowB_p1 <= dbg_loop[79:64];
     dbg_rowB_p  <= dbg_rowB_p1;
-    dbg_row1_p1 <= {16'h0000, live_iaddr[20:5]};
+    dbg_row1_p1 <= {16'h0000, dbg_loop[63:48]};
     dbg_row1_p  <= dbg_row1_p1;
-    dbg_row2_p1 <= {16'h0000, dbg_kbc};
+    dbg_row2_p1 <= {16'h0000, dbg_loop[47:32]};
+    dbg_rowE_p1 <= dbg_loop[31:16];
+    dbg_rowE_p  <= dbg_rowE_p1;
+    dbg_rowF_p1 <= dbg_loop[15:0];
+    dbg_rowF_p  <= dbg_rowF_p1;
     dbg_row2_p  <= dbg_row2_p1;
 
     dbg_de_d <= out_de;
@@ -540,6 +551,10 @@ wire [10:0] dbg_rel   = dbg_x - 11'd64;              // 16 boxes, 32 px pitch, 2
 wire [3:0]  dbg_box   = dbg_rel[8:5];
 wire        dbg_inbox = (dbg_x >= 11'd64) && (dbg_rel < 11'd512) && (dbg_rel[4:0] < 5'd24);
 wire        dbg_rowA  = (dbg_y >= 10'd352) && (dbg_y < 10'd376);
+wire        dbg_rowE  = (dbg_y >= 10'd288) && (dbg_y < 10'd312);
+wire        dbg_rowF  = (dbg_y >= 10'd320) && (dbg_y < 10'd344);
+wire        dbg_bitE  = dbg_rowE_p[15 - dbg_box];
+wire        dbg_bitF  = dbg_rowF_p[15 - dbg_box];
 wire        dbg_rowB  = (dbg_y >= 10'd384) && (dbg_y < 10'd408);
 wire        dbg_bitA  = dbg_rowA_p[15 - dbg_box];
 wire        dbg_bitB  = dbg_rowB_p[15 - dbg_box];
@@ -548,6 +563,8 @@ wire        dbg_row2  = (dbg_y >= 10'd448) && (dbg_y < 10'd472);
 wire        dbg_bit1  = dbg_row1_p[15 - dbg_box];
 wire        dbg_bit2  = dbg_row2_p[15 - dbg_box];
 assign dbg_rgb =
+    (dbg_rowE && dbg_inbox) ? (dbg_bitE ? 24'h00ff00 : 24'hff0000) :
+    (dbg_rowF && dbg_inbox) ? (dbg_bitF ? 24'hffffff : 24'h000060) :
     (dbg_rowA && dbg_inbox) ? (dbg_bitA ? 24'h00ff00 : 24'hff0000) :
     (dbg_rowB && dbg_inbox) ? (dbg_bitB ? 24'hffffff : 24'h000060) :
     (dbg_row1 && dbg_inbox) ? (dbg_bit1 ? 24'h00ff00 : 24'hff0000) :

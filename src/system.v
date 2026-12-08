@@ -165,7 +165,7 @@ module system (
 		 output reg [31:0] DEBUG_RAM_DOUT, output reg [31:0] DEBUG_INSTR_LO,
 			 output reg [31:0] DEBUG_RAM_DIN, output reg [31:0] DEBUG_ROM_DOUT,
 		 output reg [15:0] DEBUG_CPU_DIN, output reg DEBUG_IADDR_VALID, output reg DEBUG_RAM_VALID,
-		 output wire [20:0] DEBUG_LIVE_IADDR, output wire [15:0] DEBUG_LAST_IO_PORT, output wire [15:0] DEBUG_LAST_IO_DATA, output wire DEBUG_LAST_IO_WR, output wire [15:0] DEBUG_KBC,
+		 output wire [20:0] DEBUG_LIVE_IADDR, output wire [15:0] DEBUG_LAST_IO_PORT, output wire [15:0] DEBUG_LAST_IO_DATA, output wire DEBUG_LAST_IO_WR, output wire [15:0] DEBUG_KBC, output wire [15:0] DEBUG_OUT_IADDR, output wire [95:0] DEBUG_LOOP,
 		 output wire [20:0] DEBUG_LAST_MEM_ADDR, output wire [31:0] DEBUG_LAST_MEM_DATA, output wire DEBUG_LAST_MEM_WR,
 		 input  RS232_DCE_RXD, RS232_EXT_RXD,
 		 output RS232_DCE_TXD, RS232_EXT_TXD,
@@ -315,7 +315,7 @@ module system (
 	wire CE;
 	wire CE_186;
 	wire CPU_DBG_IFETCH, CPU_DBG_RAM_MREQ, CPU_DBG_CE186;
-wire [20:0] CPU_DBG_IADDR; wire [18:0] CPU_DBG_RAM_ADDR; wire [31:0] CPU_DBG_RAM_DOUT; wire [31:0] CPU_DBG_RAM_DIN; wire [47:0] CPU_DBG_INSTR; wire [15:0] CPU_DBG_CPU_DIN;
+wire [20:0] CPU_DBG_IADDR; wire [18:0] CPU_DBG_RAM_ADDR; wire [31:0] CPU_DBG_RAM_DOUT; wire [31:0] CPU_DBG_RAM_DIN; wire [47:0] CPU_DBG_INSTR; wire [15:0] CPU_DBG_CPU_DIN; wire CPU_DBG_CPU_MREQ; wire [20:0] CPU_DBG_CPU_ADDR;
 wire CPU_DBG_BOOT_CS; wire CPU_DBG_BIOS_CS; wire [31:0] CPU_DBG_ROM_DOUT;
 wire [7:0] CPU_DBG_SDRAM_STATE;
 	wire ddr_rd = 1'b0;
@@ -828,7 +828,8 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	reg [20:0] debug_live_iaddr_r;
 	reg [15:0] debug_last_io_port_r, debug_last_io_data_r;
 	reg debug_last_io_wr_r;
-	reg [15:0] debug_kbc_r = 16'd0;	// {last byte written to 64h, last byte written to 60h}
+	reg [15:0] debug_kbc_r = 16'd0;	// {last OUT data, last IN 64h value}
+	reg [15:0] debug_out_iaddr_r = 16'd0;
 	reg [20:0] debug_last_mem_addr_r;
 	reg [31:0] debug_last_mem_data_r;
 	reg debug_last_mem_wr_r;
@@ -846,14 +847,18 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 			debug_live_iaddr_r <= CPU_DBG_IADDR;
 			if (IORQ && CPU_CE) begin
 				// last IN: port and the value returned; last OUT: port (low byte)
-				if (!WR) begin
-					debug_last_io_port_r <= PORT_ADDR;
-					debug_last_io_data_r[15:8] <= PORT_IN[7:0];
-				end else
-					debug_last_io_data_r[7:0] <= PORT_ADDR[7:0];
+				// IN 64h: instruction (fetch) address bits 16..1 and the
+				// status read; OUT: full port, fetch address 16..1, data
+				if (!WR && PORT_ADDR == 16'h0064) begin
+					debug_last_io_port_r <= CPU_DBG_IADDR[16:1];
+					debug_kbc_r[7:0] <= PORT_IN[7:0];
+				end
+				if (WR) begin
+					debug_last_io_data_r <= PORT_ADDR;
+					debug_out_iaddr_r <= CPU_DBG_IADDR[16:1];
+					debug_kbc_r[15:8] <= CPU_DOUT[7:0];
+				end
 				debug_last_io_wr_r <= WR;
-				if (WR && PORT_ADDR == 16'h0064) debug_kbc_r[15:8] <= CPU_DOUT[7:0];
-				if (WR && PORT_ADDR == 16'h0060) debug_kbc_r[7:0]  <= CPU_DOUT[7:0];
 			end
 			if (MREQ && CPU_CE) begin
 				debug_last_mem_addr_r <= ADDR;
@@ -867,6 +872,39 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	assign DEBUG_LAST_IO_DATA = debug_last_io_data_r;
 	assign DEBUG_LAST_IO_WR = debug_last_io_wr_r;
 	assign DEBUG_KBC = debug_kbc_r;
+	assign DEBUG_OUT_IADDR = debug_out_iaddr_r;
+
+	// Loop analyser, for programs that hang polling memory: every 16384
+	// CPU steps, if the instruction addresses stayed within 256 bytes of
+	// RAM below A0000h, keep that window's lowest address, its span, the
+	// last address the CPU read data from (cache hits included) and the
+	// first 4 instruction bytes at the lowest address.
+	reg [13:0] lw_cnt = 14'd0;
+	reg [20:0] lw_min, lw_max, lw_rd;
+	reg [20:0] lp_min = 21'd0, lp_rd = 21'd0;
+	reg [7:0]  lp_len = 8'd0;
+	reg [31:0] lp_ins = 32'd0;
+	wire [20:0] lw_span = lw_max - lw_min;
+	always @(posedge clk_cpu) if (CPU_CE) begin
+		lw_cnt <= lw_cnt + 14'd1;
+		if (lw_cnt == 14'd0) begin
+			if (lw_span[20:8] == 13'd0 && lw_min < 21'h0a0000) begin
+				lp_min <= lw_min;
+				lp_len <= lw_span[7:0];
+				lp_rd  <= lw_rd;
+			end
+			lw_min <= CPU_DBG_IADDR;
+			lw_max <= CPU_DBG_IADDR;
+			lw_rd  <= 21'd0;
+		end else begin
+			if (CPU_DBG_IADDR < lw_min) lw_min <= CPU_DBG_IADDR;
+			if (CPU_DBG_IADDR > lw_max) lw_max <= CPU_DBG_IADDR;
+			if (CPU_DBG_CPU_MREQ && !WR) lw_rd <= CPU_DBG_CPU_ADDR;
+		end
+		if (CPU_DBG_IADDR == lp_min) lp_ins <= CPU_DBG_INSTR[31:0];
+	end
+	assign DEBUG_LOOP = {lp_min[15:0], lp_min[20:16], 3'b000, lp_len, lp_rd[15:0], lp_rd[20:16], 11'd0,
+	                     lp_ins[7:0], lp_ins[15:8], lp_ins[23:16], lp_ins[31:24]};
 	assign DEBUG_LAST_MEM_ADDR = debug_last_mem_addr_r;
 	assign DEBUG_LAST_MEM_DATA = debug_last_mem_data_r;
 	assign DEBUG_LAST_MEM_WR = debug_last_mem_wr_r;
@@ -921,6 +959,8 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		 .DEBUG_RAM_DIN(CPU_DBG_RAM_DIN),
 		 .DEBUG_INSTR(CPU_DBG_INSTR),
 		 .DEBUG_CPU_DIN(CPU_DBG_CPU_DIN),
+		 .DEBUG_CPU_MREQ(CPU_DBG_CPU_MREQ),
+		 .DEBUG_CPU_ADDR(CPU_DBG_CPU_ADDR),
 		 .IORQ(IORQ),
 		 .WR(WR),
 		 .WORD(WORD),

@@ -73,6 +73,8 @@ module unit186(
 		output [31:0] DEBUG_RAM_DIN,
 		output [47:0] DEBUG_INSTR,
 		output [15:0] DEBUG_CPU_DIN,
+		output DEBUG_CPU_MREQ,
+		output [20:0] DEBUG_CPU_ADDR,
 		output IORQ,
 		output WR,
 		output WORD,
@@ -241,6 +243,8 @@ wire [7:0]RAM_DOUT_ROT = RAM_DOUT_ROT_SHIFTED[7:0];
 	assign DEBUG_RAM_DOUT = RAM_DOUT;
 	assign DEBUG_INSTR = CPU_INSTR;
 	assign DEBUG_CPU_DIN = CPU_DIN;
+	assign DEBUG_CPU_MREQ = CPU_MREQ;
+	assign DEBUG_CPU_ADDR = CPU_ADDR;
 	assign DEBUG_RAM_DIN = DIN;
 
 	always @(posedge CLK) if(CE) begin
