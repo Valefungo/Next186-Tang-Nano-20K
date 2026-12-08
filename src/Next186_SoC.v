@@ -324,6 +324,7 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 	wire        core_hold;
 	wire [7:0]  dbg_sd;
 	wire [15:0] dbg_in_port, dbg_io_data;	// last IN port; {last IN value, last OUT port[7:0]}
+	wire [15:0] dbg_kbc;	// {last byte written to 64h, last byte written to 60h}
 
 	system sys_inst
 	(
@@ -338,6 +339,7 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
         .DEBUG_LIVE_IADDR(live_iaddr),
 		.DEBUG_LAST_IO_PORT(dbg_in_port),
 		.DEBUG_LAST_IO_DATA(dbg_io_data),
+		.DEBUG_KBC(dbg_kbc),
 		.DEBUG_STATUS(debug_status_unused),
 		.VGA_HSYNC(hsync_ns),
 		.VGA_VSYNC(vsync_ns),
@@ -511,7 +513,7 @@ end
 //  A (green=1/red=0)   last port read with IN, bits 15..0
 //  B (white=1/blue=0)  value that IN returned (7..0), then last OUT port (7..0)
 //  C (green/red)       CPU instruction address bits 20..5 (linear)
-//  D (white/blue)      CPU instruction address bits 4..0, then 11 unused
+//  D (white/blue)      last byte written to 64h (8042 command), last byte written to 60h
 reg [15:0] dbg_rowA_p1, dbg_rowA_p, dbg_rowB_p1, dbg_rowB_p;
 reg [31:0] dbg_row1_p1, dbg_row1_p, dbg_row2_p1, dbg_row2_p;
 reg [10:0] dbg_x = 11'd0;
@@ -524,7 +526,7 @@ always @(posedge clk_pixel) begin
     dbg_rowB_p  <= dbg_rowB_p1;
     dbg_row1_p1 <= {16'h0000, live_iaddr[20:5]};
     dbg_row1_p  <= dbg_row1_p1;
-    dbg_row2_p1 <= {16'h0000, live_iaddr[4:0], 11'd0};
+    dbg_row2_p1 <= {16'h0000, dbg_kbc};
     dbg_row2_p  <= dbg_row2_p1;
 
     dbg_de_d <= out_de;

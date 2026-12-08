@@ -185,6 +185,14 @@ module KB_Mouse_8042(
 	reg wcfg = 1'b0;	// write config byte
 	reg next_mouse = 1'b0;
 	reg ctl_outb = 1'b0;
+	// 8042 controller command replies (AAh, ABh, A9h, C0h, D0h, E0h, D2h,
+	// D3h), delivered through the normal output buffer like a real 8042.
+	// Without them a program that polls 64h bit 0 for the reply hangs
+	// (MS Mouse 8.20 / Windows 3.0 stuck on the logo).
+	reg       ctl_resp_pend = 1'b0;
+	reg       ctl_resp_aux  = 1'b0;   // deliver as mouse data (D3h)
+	reg [7:0] ctl_resp      = 8'h00;
+	reg [1:0] ctl_wmode     = 2'd0;   // next 60h write: 1 = D1h, 2 = D2h, 3 = D3h
 	reg [9:0]wr_data;
 	reg [7:0]clkdiv128 = 0;
 	reg [7:0]cnt100us = 0; // single delay counter for both kb and mouse
@@ -296,7 +304,12 @@ module KB_Mouse_8042(
 		// --- Deliver to host buffer (dequeue) ---
 		// Only when not also enqueueing (avoids NBA race on inj_n / minj_n)
 		if (~OBF & ~MOBF & ~inject_kb_stb & ~inject_mouse_stb) begin
-			if (auto_kb_len != 3'd0 & ~cmdbyte[2]) begin
+			if (ctl_resp_pend) begin
+				// controller replies are not gated by the kb/aux disable bits
+				if (ctl_resp_aux) MOBF <= 1'b1; else OBF <= 1'b1;
+				s_data <= ctl_resp;
+				ctl_resp_pend <= 1'b0;
+			end else if (auto_kb_len != 3'd0 & ~cmdbyte[2]) begin
 				OBF <= 1'b1;
 				s_data <= auto_kb_q[0];
 				auto_kb_q[0] <= auto_kb_q[1];
@@ -366,6 +379,14 @@ module KB_Mouse_8042(
 						8'had: cmdbyte[2] <= 1;	// disable kb
 						8'hae: cmdbyte[2] <= 0;	// enable kb
 						8'hd4: next_mouse <= 1;	//	write next byte to mouse
+						8'haa: begin ctl_resp <= 8'h55; ctl_resp_aux <= 1'b0; ctl_resp_pend <= 1'b1; end	// self test passed
+						8'hab, 8'ha9: begin ctl_resp <= 8'h00; ctl_resp_aux <= 1'b0; ctl_resp_pend <= 1'b1; end	// kb/aux interface test OK
+						8'hc0: begin ctl_resp <= 8'hbf; ctl_resp_aux <= 1'b0; ctl_resp_pend <= 1'b1; end	// input port: kb not inhibited
+						8'hd0: begin ctl_resp <= {2'b11, ~cmdbyte[3], ~cmdbyte[2], 2'b11, 2'b11}; ctl_resp_aux <= 1'b0; ctl_resp_pend <= 1'b1; end	// output port (A20 on, no reset)
+						8'he0: begin ctl_resp <= 8'h00; ctl_resp_aux <= 1'b0; ctl_resp_pend <= 1'b1; end	// test inputs
+						8'hd1: ctl_wmode <= 2'd1;	// next 60h byte = output port (A20; ignored)
+						8'hd2: ctl_wmode <= 2'd2;	// next 60h byte comes back as keyboard data
+						8'hd3: ctl_wmode <= 2'd3;	// next 60h byte comes back as mouse data
 						8'h90: begin
 							translate_en <= 1'b1;
 							set1_break <= 1'b0;
@@ -389,6 +410,15 @@ module KB_Mouse_8042(
 						cmdbyte <= {din[5:4], din[1:0]};
 						translate_en <= din[6];
 						set1_break <= 1'b0;
+					end
+					else if(ctl_wmode != 2'd0) begin
+						// byte for the controller itself, not for a device
+						ctl_wmode <= 2'd0;
+						if(ctl_wmode != 2'd1) begin
+							ctl_resp      <= din;
+							ctl_resp_aux  <= (ctl_wmode == 2'd3);
+							ctl_resp_pend <= 1'b1;
+						end
 					end
 					else begin
 						next_mouse <= 0;

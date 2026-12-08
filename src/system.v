@@ -165,7 +165,7 @@ module system (
 		 output reg [31:0] DEBUG_RAM_DOUT, output reg [31:0] DEBUG_INSTR_LO,
 			 output reg [31:0] DEBUG_RAM_DIN, output reg [31:0] DEBUG_ROM_DOUT,
 		 output reg [15:0] DEBUG_CPU_DIN, output reg DEBUG_IADDR_VALID, output reg DEBUG_RAM_VALID,
-		 output wire [20:0] DEBUG_LIVE_IADDR, output wire [15:0] DEBUG_LAST_IO_PORT, output wire [15:0] DEBUG_LAST_IO_DATA, output wire DEBUG_LAST_IO_WR,
+		 output wire [20:0] DEBUG_LIVE_IADDR, output wire [15:0] DEBUG_LAST_IO_PORT, output wire [15:0] DEBUG_LAST_IO_DATA, output wire DEBUG_LAST_IO_WR, output wire [15:0] DEBUG_KBC,
 		 output wire [20:0] DEBUG_LAST_MEM_ADDR, output wire [31:0] DEBUG_LAST_MEM_DATA, output wire DEBUG_LAST_MEM_WR,
 		 input  RS232_DCE_RXD, RS232_EXT_RXD,
 		 output RS232_DCE_TXD, RS232_EXT_TXD,
@@ -813,6 +813,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	reg [20:0] debug_live_iaddr_r;
 	reg [15:0] debug_last_io_port_r, debug_last_io_data_r;
 	reg debug_last_io_wr_r;
+	reg [15:0] debug_kbc_r = 16'd0;	// {last byte written to 64h, last byte written to 60h}
 	reg [20:0] debug_last_mem_addr_r;
 	reg [31:0] debug_last_mem_data_r;
 	reg debug_last_mem_wr_r;
@@ -836,6 +837,8 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 				end else
 					debug_last_io_data_r[7:0] <= PORT_ADDR[7:0];
 				debug_last_io_wr_r <= WR;
+				if (WR && PORT_ADDR == 16'h0064) debug_kbc_r[15:8] <= CPU_DOUT[7:0];
+				if (WR && PORT_ADDR == 16'h0060) debug_kbc_r[7:0]  <= CPU_DOUT[7:0];
 			end
 			if (MREQ && CPU_CE) begin
 				debug_last_mem_addr_r <= ADDR;
@@ -848,6 +851,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	assign DEBUG_LAST_IO_PORT = debug_last_io_port_r;
 	assign DEBUG_LAST_IO_DATA = debug_last_io_data_r;
 	assign DEBUG_LAST_IO_WR = debug_last_io_wr_r;
+	assign DEBUG_KBC = debug_kbc_r;
 	assign DEBUG_LAST_MEM_ADDR = debug_last_mem_addr_r;
 	assign DEBUG_LAST_MEM_DATA = debug_last_mem_data_r;
 	assign DEBUG_LAST_MEM_WR = debug_last_mem_wr_r;
