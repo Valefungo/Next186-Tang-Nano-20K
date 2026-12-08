@@ -650,7 +650,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	// ---------------------------------------------------------------------
 	seg_map u_seg_map (
 		.CLK     (clk_cpu),
-		.RST     (preset),
+		.RST     (preset || CORE_HOLD),	// OSD reset: BIOS POST must see the default map
 		.cpuaddr (PORT_ADDR[3:0]),
 		.cpurdata(memmap),
 		.cpuwdata(CPU_DOUT[8:0]),
@@ -671,7 +671,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 
 	ems_map u_ems_map (
 		.CLK            (clk_cpu),
-		.RST            (preset),
+		.RST            (preset || CORE_HOLD),
 		.PORT_ADDR      (PORT_ADDR),
 		.CPU_DOUT       (CPU_DOUT),
 		.IORQ           (IORQ),
@@ -1301,7 +1301,10 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	reg [7:0]  ins_drive = 8'd0;
 	reg [2:0]  ins_cnt = 3'd0;
 	reg        ins_cmd = 1'b0;
+	reg        img_ins0 = 1'b0, img_ins1 = 1'b0;	// one-clock "media changed" pulses
 	always @(posedge clk_cpu) begin
+		img_ins0 <= 1'b0;
+		img_ins1 <= 1'b0;
 		if (mcu_sdc_strobe) begin
 			if (mcu_start) begin
 				ins_cmd <= (mcu_dout == 8'd4);
@@ -1315,8 +1318,8 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 					3'd3: ins_size[15:8]  <= mcu_dout;
 					3'd4: begin
 						// bytes = {ins_size[31:8], mcu_dout}, in 512-byte sectors
-						if (ins_drive == 8'd0) img_size0 <= {9'd0, ins_size[31:9]};
-						if (ins_drive == 8'd1) img_size1 <= {9'd0, ins_size[31:9]};
+						if (ins_drive == 8'd0) begin img_size0 <= {9'd0, ins_size[31:9]}; img_ins0 <= 1'b1; end
+						if (ins_drive == 8'd1) begin img_size1 <= {9'd0, ins_size[31:9]}; img_ins1 <= 1'b1; end
 						ins_cmd <= 1'b0;
 					end
 					default: ins_cmd <= 1'b0;
@@ -1347,6 +1350,8 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		.inbyte_o   (ad_inbyte),
 		.size0_i    (img_size0),
 		.size1_i    (img_size1),
+		.ins0_i     (img_ins0),
+		.ins1_i     (img_ins1),
 		.irq        ()
 	);
 

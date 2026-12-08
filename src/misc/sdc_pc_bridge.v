@@ -3,9 +3,12 @@
 //
 // CPU side (I/O ports 0x270-0x277, used by the BIOS INT 13h for DL=00h
 // and DL=81h):
-//   270h  W: 01h read sector, 02h write sector, 03h reset FIFO pointer
+//   270h  W: 01h read sector, 02h write sector, 03h reset FIFO pointer,
+//            04h clear the selected drive's media-changed flag
 //         R: status  bit 0 busy, 1 drq (data ready), 2 error,
 //                    3 always 1, 4 image mounted on the selected drive,
+//                    5 media changed (an image was inserted or removed
+//                      on the selected drive since the last 04h),
 //                    7 not busy
 //   271h  W/R: bit 0 selects the drive (0 = A:, 1 = D:)
 //   272h-275h  W: sector number (LBA) bytes 0..3
@@ -57,6 +60,9 @@ module sdc_pc_bridge (
     // image size in 512-byte sectors for drives 0 and 1 (0 = none)
     input      [31:0] size0_i,
     input      [31:0] size1_i,
+    // one-clock pulses: the companion inserted/removed an image on drive 0/1
+    input             ins0_i,
+    input             ins1_i,
 
     output            irq
 );
@@ -67,6 +73,7 @@ module sdc_pc_bridge (
     reg [7:0]  cpu_ptr;      // word pointer 0..255
     reg        cpu_bodd;     // byte half for 8-bit accesses
     reg        outaddr_lsb_d;
+    reg [1:0]  changed;
 
     assign oe  = CS && ~WR;
     assign irq = 1'b1;
@@ -100,7 +107,7 @@ module sdc_pc_bridge (
     assign inbyte_o = outaddr_lsb_d ? dout_hi : dout_lo;
 
     wire [15:0] cpu_fifo_q = {dout_hi, dout_lo};
-    wire [7:0]  status = {~busy, 2'b00, (sel_size != 32'd0), 1'b1, err, drq, busy};
+    wire [7:0]  status = {~busy, 1'b0, changed[sel_drive], (sel_size != 32'd0), 1'b1, err, drq, busy};
 
     always @(*) begin
         case (addr)
@@ -118,7 +125,7 @@ module sdc_pc_bridge (
     always @(posedge clk) begin
         if (reset) begin
             busy <= 1'b0; drq <= 1'b0; err <= 1'b0; is_write <= 1'b0;
-            sel_drive <= 1'b0; taken <= 1'b0;
+            sel_drive <= 1'b0; taken <= 1'b0; changed <= 2'b00;
             lba <= 32'd0; sector_count <= 8'd1;
             cpu_ptr <= 8'd0; cpu_bodd <= 1'b0;
             rstart_o <= 2'b00; wstart_o <= 2'b00; rsector_o <= 32'd0;
@@ -149,6 +156,7 @@ module sdc_pc_bridge (
                             cpu_ptr  <= 8'd0;
                             cpu_bodd <= 1'b0;
                         end
+                        8'h04: changed[sel_drive] <= 1'b0;
                         default: ;
                     endcase
                     3'd1: sel_drive    <= din[0];
@@ -160,6 +168,11 @@ module sdc_pc_bridge (
                     default: ;
                 endcase
             end
+
+            // media change from the companion (after the 04h above, so a
+            // simultaneous insert wins)
+            if (ins0_i) changed[0] <= 1'b1;
+            if (ins1_i) changed[1] <= 1'b1;
 
             // buffer pointer for 277h accesses (reads and writes)
             if (CS && !busy && addr == 3'd7) begin

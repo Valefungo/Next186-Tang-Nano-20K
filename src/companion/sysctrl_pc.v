@@ -68,22 +68,33 @@ module sysctrl_pc (
   // `init` action exactly as NanoMig's amiga.xml does with amiga.ini.
   // `ready` (run by the companion after mounting the images) releases the
   // CPU from reset, exactly like NanoMig's amiga.xml.
-  localparam CFG_LEN = 414; // 413 XML chars + 1 NUL terminator
+  // Floppy A: can be swapped at any time (the BIOS reports the change to
+  // DOS through INT 13h AH=16h, see sdc_pc_bridge.v status bit 5); C: and
+  // D: are fixed disks, so choosing a new image for them resets the PC.
+  // `save` writes the mounted images back to next186.ini.
+  localparam CFG_LEN = 752; // 751 XML chars + 1 NUL terminator
   localparam [0:CFG_LEN*8-1] CFG_XML = {
-    "<config name=\"Next186\"><actions><action name=\"init\"><load file=\"next186.ini\"/></action>",
-    "<action name=\"ready\"><set id=\"R\" value=\"0\"/></action></actions>",
-    "<menu label=\"Next186\">",
+    "<config name=\"Next186\"><actions>",
+    "<action name=\"init\"><load file=\"next186.ini\"/></action>",
+    "<action name=\"ready\"><set id=\"R\" value=\"0\"/></action>",
+    "<action name=\"save\"><save file=\"next186.ini\"/></action>",
+    "<action name=\"reset\"><set id=\"R\" value=\"1\"/><delay ms=\"10\"/><set id=\"R\" value=\"0\"/></action>",
+    "<action name=\"reset_hide\"><link action=\"reset\"/><hide/></action>",
+    "</actions><menu label=\"Next186\">",
     "<fileselector label=\"Floppy A:\" ext=\"img\" index=\"0\" default=\"floppy_a.img\"/>",
-    "<fileselector label=\"Flash D:\" ext=\"img\" index=\"1\" default=\"flash_d.img\"/>",
-    "<fileselector label=\"Boot C:\" ext=\"img\" index=\"2\" default=\"FDOS-128M.img\"/>",
-    "</menu></config>", 8'h00
+    "<fileselector label=\"Disk D:\" ext=\"img\" index=\"1\" default=\"flash_d.img\" action=\"reset_hide\"/>",
+    "<fileselector label=\"Boot C:\" ext=\"img\" index=\"2\" default=\"FDOS-128M.img\" action=\"reset_hide\"/>",
+    "<button label=\"Save settings\" action=\"save\"/>",
+    "<button label=\"Reset\" action=\"reset_hide\"/>",
+    "</menu></config>",
+    8'h00
   };
 
-  function [7:0] cfg_byte(input [8:0] idx);
+  function [7:0] cfg_byte(input [10:0] idx);
     cfg_byte = (idx < CFG_LEN) ? CFG_XML[idx*8 +: 8] : 8'h00;
   endfunction
 
-  reg [8:0] state; // widened from the original 4 bits: CFG_LEN needs >15
+  reg [10:0] state; // widened from the original 4 bits: CFG_LEN needs >511
   reg [7:0] command;
   reg       coldboot;
   reg       sys_int;
@@ -95,7 +106,7 @@ module sysctrl_pc (
 
   always @(posedge clk) begin
     if (reset) begin
-      state       <= 9'd0;
+      state       <= 11'd0;
       data_out    <= 8'h00;
       coldboot    <= 1'b1;
       sys_int     <= 1'b1;          // request attention after reset
@@ -121,10 +132,10 @@ module sysctrl_pc (
 
       if (data_in_strobe) begin
         if (data_in_start) begin
-          state   <= 9'd0;
+          state   <= 11'd0;
           command <= data_in;
         end else begin
-          state <= state + 9'd1;
+          state <= state + 11'd1;
 
           // ----------------------------------------------------------
           // CMD 0 – STATUS: 0x5c 0x42 validity signature, core id,
@@ -136,27 +147,27 @@ module sysctrl_pc (
           // "ready" action instead of the no-companion timeout.
           // ----------------------------------------------------------
           if (command == 8'd0) begin
-            if (state == 9'd0) data_out <= 8'h5c;
-            if (state == 9'd1) data_out <= 8'h42;
-            if (state == 9'd2) data_out <= CORE_ID;
-            if (state == 9'd3) begin
+            if (state == 11'd0) data_out <= 8'h5c;
+            if (state == 11'd1) data_out <= 8'h42;
+            if (state == 11'd2) data_out <= CORE_ID;
+            if (state == 11'd3) begin
               data_out     <= {7'd0, coldboot};
               hold_timeout <= 27'd0;
             end
-            if (state >= 9'd4) data_out <= 8'h00;
+            if (state >= 11'd4) data_out <= 8'h00;
           end
 
           // ----------------------------------------------------------
           // CMD 1 – LEDs (two bits)
           // ----------------------------------------------------------
-          if (command == 8'd1 && state == 9'd0)
+          if (command == 8'd1 && state == 11'd0)
             leds <= data_in[1:0];
 
           // ----------------------------------------------------------
           // CMD 3 – BUTTONS
           // ----------------------------------------------------------
           if (command == 8'd3) begin
-            if (state == 9'd0) begin
+            if (state == 11'd0) begin
               data_out   <= {6'd0, buttons_d2};
               btn_irq_en <= 1'b1;        // re-arm edge detect
             end
@@ -167,8 +178,8 @@ module sysctrl_pc (
           // 1 = hold, 0 = run) is used, as in NanoMig's sysctrl.v.
           // ----------------------------------------------------------
           if (command == 8'd4) begin
-            if (state == 9'd0) setval_id <= data_in;
-            if (state == 9'd1 && setval_id == "R") begin
+            if (state == 11'd0) setval_id <= data_in;
+            if (state == 11'd1 && setval_id == "R") begin
               core_hold    <= data_in[0];
               hold_timeout <= 27'd0;
             end
@@ -178,7 +189,7 @@ module sysctrl_pc (
           // CMD 5 – IRQ_CTRL: first byte acks (bit 0 = sys irq), the
           // reply is the pending mask (bit 0 sys, 1 hid, 3 sdc).
           // ----------------------------------------------------------
-          if (command == 8'd5 && state == 9'd0) begin
+          if (command == 8'd5 && state == 11'd0) begin
             if (data_in[0]) sys_int <= 1'b0;
             data_out <= {4'b0000, ~sdc_irq_n, 1'b0, ~hid_irq_n, sys_int};
           end
@@ -188,7 +199,7 @@ module sysctrl_pc (
           // to re-initialise for this core), bit 2 button change. Reading
           // it acknowledges the coldboot notification, as in NanoMig.
           // ----------------------------------------------------------
-          if (command == 8'd6 && state == 9'd0) begin
+          if (command == 8'd6 && state == 11'd0) begin
             data_out <= {5'd0, ~btn_irq_en, 1'b0, coldboot};
             coldboot <= 1'b0;
           end

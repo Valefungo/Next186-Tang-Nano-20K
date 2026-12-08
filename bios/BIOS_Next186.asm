@@ -291,7 +291,7 @@ mapi1:
 		rep     stosw
 		mov		word ptr [si+00h], 3f8h	 ; COM1 base port address
 		mov		word ptr [si+08h], 378h	 ; LPT1 base port address
-		mov     byte ptr [si+10h], 24h   ; equipment word (color 80x25, PS2 mouse present)
+		mov     byte ptr [si+10h], 25h   ; equipment word (color 80x25, PS2 mouse present, one diskette drive A:)
 		mov     word ptr [si+13h], 640   ; memory size in KB
 		add     word ptr [si+1ah], 1eh   ; next char pointer in kb buffer
 		add     word ptr [si+1ch], 1eh   ; last char pointer in kb buffer
@@ -420,11 +420,6 @@ COMFlush:
 		call    DrvSel
 		cmc
 		adc     byte ptr ds:[75h], 0
-		mov     dl, 0
-		call    DrvSel
-		jc      short nofloppy
-		or      byte ptr EquipmentWord, 1   ; one diskette drive (A:)
-nofloppy:
 		push    cs
 		pop     es
 		mov     si, offset biosmsg
@@ -2571,11 +2566,11 @@ disktbl dw      DiskReset, DiskGetStatus, DiskRead, DiskWrite, DiskVerify, DiskF
 		dw      DiskExtEject, DiskExtSeek, DiskExtGetParams
 
 DiskGetType:
+		mov     ah, -2          ; A: diskette with change line, even when empty (exit1 negates AH)
+		test    dl, dl
+		jz      short DiskGetTypeexit
 		call    DrvSel
 		jc      short DiskReset ; ah=0, drive not present
-		mov     ah, -1          ; diskette, no change line (exit1 negates AH)
-		test    dl, 80h
-		jz      short DiskGetTypeexit
 		call    DrvKSize
 		mov     cx, ax
 		mov     dx, ax
@@ -2601,8 +2596,24 @@ dxicnr:
 		mov     ah, 0aah        ; disk not ready (notready is out of short range)
 		ret
 
+DiskChanged:                    ; AH=16h: only A: has a change line (sdc_pc_bridge status bit 5)
+		test    dl, dl
+		jnz     short DiskReset ; fixed disks never change
+		call    DrvSel          ; selects drive 0, even when empty
+		push    dx
+		mov     dx, 270h
+		in      al, dx
+		test    al, 20h
+		mov     ah, 0           ; not changed
+		jz      short dchg1
+		mov     al, 4           ; clear the flag
+		out     dx, al
+		mov     ah, 6           ; media changed
+dchg1:
+		pop     dx
+		ret
+
 DiskReset:
-DiskChanged:
 DiskPark:
 		mov     ah, 0       ; success
 		ret
@@ -2693,13 +2704,13 @@ notready:
 		ret
 
 DiskGetParams:
+		test    dl, dl
+		jnz     short dgphd
+		jmp     DiskGetParamsFd     ; A: geometry, even when empty
+dgphd:
 		call    DrvSel
 		mov     ah, 7
 		jc      short DiskReadend   ; ret
-		test    dl, 80h
-		jnz     short dgphd
-		jmp     DiskGetParamsFd
-dgphd:
 		mov     bl, 0   ; ???
 		call    DrvKSize
 		mov     dx, ax

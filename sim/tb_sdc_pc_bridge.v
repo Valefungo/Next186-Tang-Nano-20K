@@ -46,6 +46,7 @@ module tb;
     wire [31:0] rsector_o;
     wire [7:0] inbyte_o;
     reg [31:0] size0 = 0, size1 = 0;
+    reg        ins0 = 0, ins1 = 0;
 
     function [7:0] pattern(input [2:0] drv, input [31:0] sec, input [8:0] i);
         pattern = {drv, 5'd0} ^ sec[7:0] ^ i[7:0] ^ {i[8], 7'd0} ^ 8'h3c;
@@ -88,7 +89,7 @@ module tb;
         .rstart_o(rstart_o), .wstart_o(wstart_o), .rsector_o(rsector_o),
         .rbusy(rbusy), .rdone(rdone), .rsrc_i(rsrc),
         .outen_i(outen), .outaddr_i(outaddr), .outbyte_i(outbyte), .inbyte_o(inbyte_o),
-        .size0_i(size0), .size1_i(size1), .irq()
+        .size0_i(size0), .size1_i(size1), .ins0_i(ins0), .ins1_i(ins1), .irq()
     );
 
     // ---------------- BIOS-like sequences ----------------
@@ -166,6 +167,22 @@ module tb;
         check(bad == 0, "D: sector 5 written correctly");
 
         check(requests == 3, "exactly three sd_card requests");
+
+        // media change: companion inserts a new image on A:
+        select(0); io_rd(3'd0, 0, st);
+        check(st[5] == 0, "A: no media change yet");
+        @(posedge clk) ins0 <= 1; @(posedge clk) ins0 <= 0;
+        io_rd(3'd0, 0, st);
+        check(st[5] == 1, "A: media changed after insert");
+        select(1); io_rd(3'd0, 0, st);
+        check(st[5] == 0, "D: not flagged by an A: insert");
+        select(0); io_wr(3'd0, 16'h04, 0); io_rd(3'd0, 0, st);
+        check(st[5] == 0, "A: 04h clears the flag");
+        @(posedge clk) ins1 <= 1; @(posedge clk) ins1 <= 0;
+        io_rd(3'd0, 0, st);
+        check(st[5] == 0, "A: not flagged by a D: insert");
+        select(1); io_rd(3'd0, 0, st);
+        check(st[5] == 1, "D: media changed after insert");
         if (errors == 0) $display("ALL TESTS PASSED"); else $display("%0d TEST(S) FAILED", errors);
         $finish;
     end
