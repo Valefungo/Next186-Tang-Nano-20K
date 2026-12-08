@@ -323,6 +323,7 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 	wire [1:0]  companion_leds;
 	wire        core_hold;
 	wire [7:0]  dbg_sd;
+	wire [15:0] dbg_in_port, dbg_io_data;	// last IN port; {last IN value, last OUT port[7:0]}
 
 	system sys_inst
 	(
@@ -335,6 +336,8 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 		.VGA_B(bout_sys),
 		.frame_on(),
         .DEBUG_LIVE_IADDR(live_iaddr),
+		.DEBUG_LAST_IO_PORT(dbg_in_port),
+		.DEBUG_LAST_IO_DATA(dbg_io_data),
 		.DEBUG_STATUS(debug_status_unused),
 		.VGA_HSYNC(hsync_ns),
 		.VGA_VSYNC(vsync_ns),
@@ -503,14 +506,25 @@ always @(posedge clk50m) begin
     dbg_f[15] <= 1'b0;
 end
 
+// Rows A..D (y 352/384/416/448, 16 boxes each, leftmost = bit 15), for
+// finding what a hung program waits on:
+//  A (green=1/red=0)   last port read with IN, bits 15..0
+//  B (white=1/blue=0)  value that IN returned (7..0), then last OUT port (7..0)
+//  C (green/red)       CPU instruction address bits 20..5 (linear)
+//  D (white/blue)      CPU instruction address bits 4..0, then 11 unused
+reg [15:0] dbg_rowA_p1, dbg_rowA_p, dbg_rowB_p1, dbg_rowB_p;
 reg [31:0] dbg_row1_p1, dbg_row1_p, dbg_row2_p1, dbg_row2_p;
 reg [10:0] dbg_x = 11'd0;
 reg [9:0]  dbg_y = 10'd0;
 reg        dbg_de_d = 1'b0, dbg_vs_d = 1'b0;
 always @(posedge clk_pixel) begin
-    dbg_row1_p1 <= {16'h0000, dbg_f};
+    dbg_rowA_p1 <= dbg_in_port;
+    dbg_rowA_p  <= dbg_rowA_p1;
+    dbg_rowB_p1 <= dbg_io_data;
+    dbg_rowB_p  <= dbg_rowB_p1;
+    dbg_row1_p1 <= {16'h0000, live_iaddr[20:5]};
     dbg_row1_p  <= dbg_row1_p1;
-    dbg_row2_p1 <= {16'h0000, dbg_sdc_stat, dbg_sdc_cnt};
+    dbg_row2_p1 <= {16'h0000, live_iaddr[4:0], 11'd0};
     dbg_row2_p  <= dbg_row2_p1;
 
     dbg_de_d <= out_de;
@@ -523,11 +537,17 @@ end
 wire [10:0] dbg_rel   = dbg_x - 11'd64;              // 16 boxes, 32 px pitch, 24 px wide
 wire [3:0]  dbg_box   = dbg_rel[8:5];
 wire        dbg_inbox = (dbg_x >= 11'd64) && (dbg_rel < 11'd512) && (dbg_rel[4:0] < 5'd24);
+wire        dbg_rowA  = (dbg_y >= 10'd352) && (dbg_y < 10'd376);
+wire        dbg_rowB  = (dbg_y >= 10'd384) && (dbg_y < 10'd408);
+wire        dbg_bitA  = dbg_rowA_p[15 - dbg_box];
+wire        dbg_bitB  = dbg_rowB_p[15 - dbg_box];
 wire        dbg_row1  = (dbg_y >= 10'd416) && (dbg_y < 10'd440);
 wire        dbg_row2  = (dbg_y >= 10'd448) && (dbg_y < 10'd472);
 wire        dbg_bit1  = dbg_row1_p[15 - dbg_box];
 wire        dbg_bit2  = dbg_row2_p[15 - dbg_box];
 assign dbg_rgb =
+    (dbg_rowA && dbg_inbox) ? (dbg_bitA ? 24'h00ff00 : 24'hff0000) :
+    (dbg_rowB && dbg_inbox) ? (dbg_bitB ? 24'hffffff : 24'h000060) :
     (dbg_row1 && dbg_inbox) ? (dbg_bit1 ? 24'h00ff00 : 24'hff0000) :
     (dbg_row2 && dbg_inbox) ? (dbg_bit2 ? 24'hffffff : 24'h000060) :
     {hdmi_r, hdmi_g, hdmi_b};

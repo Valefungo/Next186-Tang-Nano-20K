@@ -829,8 +829,12 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		end else begin
 			debug_live_iaddr_r <= CPU_DBG_IADDR;
 			if (IORQ && CPU_CE) begin
-				debug_last_io_port_r <= PORT_ADDR;
-				debug_last_io_data_r <= CPU_DOUT;
+				// last IN: port and the value returned; last OUT: port (low byte)
+				if (!WR) begin
+					debug_last_io_port_r <= PORT_ADDR;
+					debug_last_io_data_r[15:8] <= PORT_IN[7:0];
+				end else
+					debug_last_io_data_r[7:0] <= PORT_ADDR[7:0];
 				debug_last_io_wr_r <= WR;
 			end
 			if (MREQ && CPU_CE) begin
