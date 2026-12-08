@@ -49,7 +49,7 @@
 .model tiny
 .code
 
-SCANCODE0   equ 1	; Modefai 101US -> 106JP
+;SCANCODE0   equ 1 ; (off: US layout)	; Modefai 101US -> 106JP
 ;SCANCODE1   equ 1
 SCANCODE2   equ 1
 
@@ -4423,7 +4423,7 @@ KeyIndex:
 ;		db	0,  0, 66,	0, 67, 68,	0,  0	; 50
 		db	0, 94, 66,	0, 67, 68,	0,  0	; add 51:94
 		db	0,  0, 69, 70,  0, 71,	0,  0
-		db	0,  0,  0,	0,  0,  0, 72,  0	; 60
+		db	0, 91,  0,	0,  0,  0, 72,  0	; 60  61 (102-key ISO key next to left Shift) = \ |
 ;		db	0, 27,  0, 28, 29,  0,	0,  0
 		db	0, 27, 91, 28, 29,  0,	0,  0	; add 6a:91 
 		db 30, 31, 32, 37, 33, 34, 82,  0
