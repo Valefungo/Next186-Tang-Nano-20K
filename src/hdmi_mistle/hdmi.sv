@@ -28,17 +28,12 @@
 //
 // Unlike the stock module (which free-runs its own cx/cy from a single
 // reset and never looks at them again), this version re-synchronizes cx
-// and cy to hsync_ext/vsync_ext's real falling edges every line/frame.
-// Those two signals — along with de_ext and rgb — are Next186_SoC.v's
-// existing out_hsync/out_vsync/out_de/hdmi_r,g,b, which are already
-// correctly aligned with each other (the 19-pixel de_sft/hsync_sft/
-// vsync_sft delay there exists specifically to match system.v's
-// FIFO->latch->DAC->output pipeline latency on the colour data). Deriving
-// cx/cy from the real edges, instead of trusting a from-reset free-run to
-// never drift relative to system.v's own VGA_SG counters, means this
-// module is correct regardless of exactly when reset/FifoStart_pix
-// release relative to each other — it just locks onto whatever is
-// actually already being shown.
+// to the rising edge of de_ext on every line and cy to the first DE line
+// after each vsync (see the comment above the cx/cy block). de_ext,
+// hsync_ext, vsync_ext and rgb are Next186_SoC.v's out_de/out_hsync/
+// out_vsync/hdmi_r,g,b, delayed together there to match system.v's
+// FIFO->latch->DAC->output pipeline; locking on DE itself keeps the guard
+// band and video period exactly on the pixels whatever that latency is.
 module hdmi
 #(
     parameter bit IT_CONTENT = 1'b1,
@@ -71,42 +66,54 @@ wire vsync = ~vsync_ext;
 
 // system.v's VGA_SG always produces standard 640x480@60 (800x525) for
 // HDMI, in every video mode (see the comment at its instantiation).
-// These constants must match its tc_* values: the resync points are the
-// hcount/vcount values at which raw_hsync/raw_vsync fall (tc_hesync,
-// tc_vesync).
+// These constants must match its tc_* totals.
 localparam [10:0] frame_width  = 11'd800;
 localparam [10:0] screen_width = 11'd640;
-localparam [10:0] HSYNC_RESYNC_CX = 11'd752;
 localparam [9:0]  frame_height  = 10'd525;
 localparam [9:0]  screen_height = 10'd480;
-localparam [9:0]  vsync_resync_cy = 10'd491;
 
 wire [7:0] cea = 8'd1; // VIC=1, 640x480p60 — see header note on text mode
 
 reg [10:0] cx;
 reg [9:0] cy;
-reg hsync_ext_d, vsync_ext_d;
+reg de_ext_d, vsync_ext_d, vsync_seen;
 
 localparam real VIDEO_RATE = 25175000;
 
+// cx/cy are locked to de_ext itself, not to the sync edges. The stock
+// module expects the pixel for column k one clock after cx == k (rgb is
+// registered into video_data), and puts the 2-pixel video guard band at
+// cx 0..1, right before the video period at cx 2..641. Locking on the
+// hsync edge left DE ~2 clocks ahead of that, and deriving the video
+// period from de_ext lagged the data by one more clock, so the guard band
+// overwrote the first pixels of every line (first 2-3 columns missing).
+// Here the first DE clock of every line is cx = 1 by construction
+// (cx <= 2 on the next clock), whatever the pipeline latency upstream;
+// cy restarts at the first DE line after each vsync.
 always_ff @(posedge clk_pixel)
 begin
-    hsync_ext_d <= hsync_ext;
+    de_ext_d <= de_ext;
     vsync_ext_d <= vsync_ext;
     if (reset)
     begin
         cx <= 11'd0;
         cy <= 10'd0;
+        vsync_seen <= 1'b0;
     end
     else
     begin
-        if (hsync_ext_d && !hsync_ext)
-            cx <= HSYNC_RESYNC_CX;
+        if (de_ext && !de_ext_d)
+            cx <= 11'd2;
         else
             cx <= cx == frame_width-1'b1 ? 11'd0 : cx + 1'b1;
 
-        if (vsync_ext_d && !vsync_ext)
-            cy <= vsync_resync_cy;
+        if (vsync_ext && !vsync_ext_d)
+            vsync_seen <= 1'b1;
+        if (de_ext && !de_ext_d && vsync_seen)
+        begin
+            cy <= 10'd0;
+            vsync_seen <= 1'b0;
+        end
         else if (cx == frame_width-1'b1)
             cy <= cy == frame_height-1'b1 ? 10'd0 : cy + 1'b1;
     end
@@ -118,7 +125,7 @@ begin
     if (reset)
         video_data_period <= 0;
     else
-        video_data_period <= de_ext;
+        video_data_period <= cx < screen_width && cy < screen_height;
 end
 
 logic [2:0] mode = 3'd1;
@@ -211,7 +218,7 @@ generate
             else
             begin
                 mode <= data_island_guard ? 3'd4 : data_island_period ? 3'd3 : video_guard ? 3'd2 : video_data_period ? 3'd1 : 3'd0;
-                video_data <= (cx < screen_width && cy < screen_height) ? rgb : 24'h000000;
+                video_data <= de_ext ? rgb : 24'h000000;
                 control_data <= {{1'b0, data_island_preamble}, {1'b0, video_preamble || data_island_preamble}, {vsync, hsync}};
                 data_island_data[11:4] <= packet_data[8:1];
                 data_island_data[3] <= cx != 0;
