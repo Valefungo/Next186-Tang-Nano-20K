@@ -175,9 +175,7 @@ wire [7:0] led;
 // reference Tang-Nano implementation, where VGA timing is converted to
 // HDMI after the raster has already been generated.
 // -------------------------------------------------------------------------
-wire [7:0] hdmi_r = {rout_sys, 2'b00};
-wire [7:0] hdmi_g = {gout_sys, 2'b00};
-wire [7:0] hdmi_b = {bout_sys, 2'b00};
+// (hdmi_r/g/b = system.v colours + companion OSD, see osd_u8g2 below)
 // Delay DE, HSYNC and VSYNC by 19 pixel clocks to perfectly match the internal
 // video pipeline latency of system.v (FIFO read -> latch -> DAC -> output FF).
 // Without this delay, DE asserts before the pixel data emerges, causing an
@@ -298,6 +296,30 @@ assign LED = {~live_iaddr[2:0], ~ms_activity, ~kb_activity, ~(spi_activity | led
 	wire        sdc_irq_n;
 	wire        sys_irq_n;
 	wire        hid_irq_n;
+
+	// Companion OSD (F12 menu) drawn over the video, as in the other cores.
+	// It sits on the delayed HDMI raster (out_hsync/out_vsync, aligned with
+	// rout_sys..), so it is always in step with the picture it overlays.
+	wire [5:0] osd_r, osd_g, osd_b;
+	osd_u8g2 u_osd (
+		.clk            (clk50m),
+		.reset          (por_reset),
+		.data_in_strobe (mcu_osd_strobe),
+		.data_in_start  (mcu_start),
+		.data_in        (mcu_dout),
+		.clk_pix        (clk_pixel),
+		.hs             (~out_hsync),
+		.vs             (~out_vsync),
+		.r_in           (rout_sys),
+		.g_in           (gout_sys),
+		.b_in           (bout_sys),
+		.r_out          (osd_r),
+		.g_out          (osd_g),
+		.b_out          (osd_b)
+	);
+	wire [7:0] hdmi_r = {osd_r, 2'b00};
+	wire [7:0] hdmi_g = {osd_g, 2'b00};
+	wire [7:0] hdmi_b = {osd_b, 2'b00};
 	wire [1:0]  companion_leds;
 	wire        core_hold;
 	wire [7:0]  dbg_sd;
