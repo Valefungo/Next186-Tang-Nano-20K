@@ -193,6 +193,7 @@ module KB_Mouse_8042(
 	reg       ctl_resp_aux  = 1'b0;   // deliver as mouse data (D3h)
 	reg [7:0] ctl_resp      = 8'h00;
 	reg [1:0] ctl_wmode     = 2'd0;   // next 60h write: 1 = D1h, 2 = D2h, 3 = D3h
+	reg       kb_f0_arg     = 1'b0;   // next keyboard byte is the argument of F0h
 	reg [9:0]wr_data;
 	reg [7:0]clkdiv128 = 0;
 	reg [7:0]cnt100us = 0; // single delay counter for both kb and mouse
@@ -314,12 +315,14 @@ module KB_Mouse_8042(
 				s_data <= auto_kb_q[0];
 				auto_kb_q[0] <= auto_kb_q[1];
 				auto_kb_q[1] <= auto_kb_q[2];
+				auto_kb_q[2] <= auto_kb_q[3];
 				auto_kb_len <= auto_kb_len - 1'b1;
 			end else if (auto_mouse_len != 3'd0 & ~cmdbyte[3]) begin
 				MOBF <= 1'b1;
 				s_data <= auto_mouse_q[0];
 				auto_mouse_q[0] <= auto_mouse_q[1];
 				auto_mouse_q[1] <= auto_mouse_q[2];
+				auto_mouse_q[2] <= auto_mouse_q[3];
 				auto_mouse_len <= auto_mouse_len - 1'b1;
 			end else if (inj_n != 4'd0 && inj_gap == 16'd0) begin
 				if (translate_en && (inj_q[inj_r] == 8'hF0)) begin
@@ -425,8 +428,22 @@ module KB_Mouse_8042(
 						wr_mouse <= next_mouse;
 						wr_kb <= ~next_mouse;
 						wr_data <= {~^din, din, 1'b0};
+						// Sending a byte to a device drives its port, which
+						// re-enables it like a real 8042: a driver doing
+						// ADh, D4h F4h, AEh and then waiting for the mouse's
+						// FAh hung while the aux port stayed disabled.
+						if(next_mouse) cmdbyte[3] <= 1'b0; else cmdbyte[2] <= 1'b0;
 						if(!next_mouse) begin
-							if(din == 8'hff) begin
+							kb_f0_arg <= (din == 8'hf0) && !kb_f0_arg;
+							if(kb_f0_arg) begin
+								// F0h argument: 00h = report the scan code set
+								auto_kb_q[0] <= 8'hfa;
+								auto_kb_q[1] <= translate_en ? 8'h41 : 8'h02;
+								auto_kb_len  <= (din == 8'h00) ? 3'd2 : 3'd1;
+							end else if(din == 8'hee) begin
+								auto_kb_q[0] <= 8'hee;	// echo
+								auto_kb_len  <= 3'd1;
+							end else if(din == 8'hff) begin
 								auto_kb_q[0] <= 8'hfa;
 								auto_kb_q[1] <= 8'haa;
 								auto_kb_len  <= 3'd2;
@@ -440,7 +457,19 @@ module KB_Mouse_8042(
 								auto_kb_len  <= 3'd1;
 							end
 						end else begin
-							if(din == 8'hff) begin
+							if(din == 8'he9) begin	// status request: ACK + 3 status bytes
+								auto_mouse_q[0] <= 8'hfa;
+								auto_mouse_q[1] <= 8'h20;	// stream mode, reporting enabled
+								auto_mouse_q[2] <= 8'h02;	// resolution 4 counts/mm
+								auto_mouse_q[3] <= 8'h64;	// 100 samples/s
+								auto_mouse_len  <= 3'd4;
+							end else if(din == 8'heb) begin	// read data: ACK + empty packet
+								auto_mouse_q[0] <= 8'hfa;
+								auto_mouse_q[1] <= 8'h08;
+								auto_mouse_q[2] <= 8'h00;
+								auto_mouse_q[3] <= 8'h00;
+								auto_mouse_len  <= 3'd4;
+							end else if(din == 8'hff) begin
 								auto_mouse_q[0] <= 8'hfa;
 								auto_mouse_q[1] <= 8'haa;
 								auto_mouse_q[2] <= 8'h00;

@@ -39,6 +39,20 @@ module tb;
         out(1, 8'hd3); out(0, 8'ha5); reply(v, ok); check(ok && v == 8'ha5 && st[5], "D3h echoes as mouse data");
         out(1, 8'h20); inp(1, st); inp(0, v); check(st[0], "20h read command byte still answered");
         out(0, 8'hed); reply(v, ok); check(ok && v == 8'hfa, "keyboard command EDh still ACKed (FAh)");
+        // the Windows 3.0 hang: aux port disabled, then AD, D4 F4, AE, wait
+        out(1, 8'ha7); out(1, 8'had); out(1, 8'hd4); out(0, 8'hf4); out(1, 8'hae);
+        reply(v, ok); check(ok && v == 8'hfa && st[5], "mouse F4h ACKed although aux was disabled (A7h)");
+        out(1, 8'had); out(0, 8'hf4); out(1, 8'hae);
+        reply(v, ok); check(ok && v == 8'hfa && !st[5], "keyboard F4h ACKed after AD/AE");
+        out(0, 8'hee); reply(v, ok); check(ok && v == 8'hee, "keyboard EEh echo -> EEh");
+        out(0, 8'hf0); reply(v, ok); check(ok && v == 8'hfa, "keyboard F0h -> FAh");
+        out(0, 8'h00); reply(v, ok); check(ok && v == 8'hfa, "F0h 00h -> FAh ...");
+        reply(v, ok); check(ok && v == 8'h02, "... then scan code set 2");
+        out(1, 8'hd4); out(0, 8'he9);
+        reply(v, ok); check(ok && v == 8'hfa, "mouse E9h -> FAh ...");
+        reply(v, ok); check(ok && v == 8'h20, "... status byte 1");
+        reply(v, ok); check(ok && v == 8'h02, "... status byte 2");
+        reply(v, ok); check(ok && v == 8'h64, "... status byte 3");
         if (errors == 0) $display("ALL TESTS PASSED"); else $display("%0d FAILED", errors);
         $finish;
     end

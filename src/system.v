@@ -554,6 +554,20 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 	wire [15:0]scraddr;
 	reg flash_on;
 	reg speaker_on = 1'b0;
+	// Port 61h read back like an AT: bits 3..0 as written, bit 4 toggles every
+	// ~15 us (memory refresh, used by many programs as a delay clock), bit 5
+	// = PIT counter 2 output. It used to read 0, so loops waiting for bit 4
+	// to toggle or bit 5 to rise spun forever.
+	wire      timer_spk;	// PIT counter 2 output (timer_8253 below)
+	reg [3:0] p61_lo = 4'd0;
+	reg [8:0] p61_rfcnt = 9'd0;
+	reg       p61_rf = 1'b0;
+	reg [1:0] p61_out2 = 2'b00;
+	always @(posedge clk_cpu) begin
+		p61_out2 <= {p61_out2[0], timer_spk};
+		if (p61_rfcnt == 9'd323) begin p61_rfcnt <= 9'd0; p61_rf <= ~p61_rf; end
+		else p61_rfcnt <= p61_rfcnt + 9'd1;
+	end
 	reg [9:0]rNMI = 0;
 	wire [2:0]shift = half[1] ? ~hcount_pan[3:1] : ~hcount_pan[2:0];
 	wire [2:0]pxindex = -hcount_pan[2:0];
@@ -715,6 +729,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 							 ({8{CPU32_PORT}} & cpu32_data[7:0]) | 
 							 ({8{COM0_PORT}} & COM0_DOUT) | 
 							 ({8{COM1_PORT}} & COM1_DOUT) | 
+							 ({8{SPEAKER_PORT}} & {2'b00, p61_out2[1], p61_rf, p61_lo}) |
 							 ({8{OPL3_PORT}} & opl32_data) ;
 
 	//dcm dcm_system ( .inclk0(CLK_50MHZ), .c0(clk_25), .c1(clk_sdr), .c2(sdr_CLK_out), .c3(CLK44100x256), .c4(CLK14745600) ); 
@@ -1227,7 +1242,7 @@ wire [7:0] CPU_DBG_SDRAM_STATE;
 		 .I({I_COM1, I_MOUSE, RTCEND, I_KB, timer_int})
     );
 
-	 wire timer_spk;
+	 // (timer_spk is declared near p61_* above)
 	 timer_8253 timer 
 	 (
 		 .CS(TIMER_OE && IORQ && CPU_CE), 
@@ -1678,7 +1693,7 @@ wire wrreq = (!crw && sys_rd_data_valid && !col_counter[4]);
 				else {COMBRShift[1:0], RS232_HOST_RST, ComSel[1:0]} <= CPU_DOUT[4:0];
 			end
 			if(VGA_FONT_OE) vga_font_counter <= WR && WORD ? {CPU_DOUT[7:0], 4'b0000} : vga_font_counter + 1'b1; 
-			if(WR & SPEAKER_PORT) speaker_on <= &CPU_DOUT[1:0];
+			if(WR & SPEAKER_PORT) begin speaker_on <= &CPU_DOUT[1:0]; p61_lo <= CPU_DOUT[3:0]; end
 		end
 // SD
 		if(CPU_CE) begin
