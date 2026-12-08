@@ -275,6 +275,7 @@ mapi1:
 		mov     word ptr ds:[18h*4], offset int18
 		mov     word ptr ds:[19h*4], offset int19
 		mov     word ptr ds:[1ah*4], offset int1a
+		mov     word ptr ds:[1eh*4], offset FloppyDPT
 		mov     word ptr ds:[70h*4], offset int70
 		mov     word ptr ds:[74h*4], offset int74
 
@@ -414,6 +415,16 @@ COMFlush:
 ; ---------------------   HDD init
 		call    sdinit
 		mov     HDSize, ax
+		mov     byte ptr ds:[75h], 1    ; fixed disks: C: (Tang Nano 20K port: + D:)
+		mov     dl, 81h
+		call    DrvSel
+		cmc
+		adc     byte ptr ds:[75h], 0
+		mov     dl, 0
+		call    DrvSel
+		jc      short nofloppy
+		or      byte ptr EquipmentWord, 1   ; one diskette drive (A:)
+nofloppy:
 		push    cs
 		pop     es
 		mov     si, offset biosmsg
@@ -2560,12 +2571,14 @@ disktbl dw      DiskReset, DiskGetStatus, DiskRead, DiskWrite, DiskVerify, DiskF
 		dw      DiskExtEject, DiskExtSeek, DiskExtGetParams
 
 DiskGetType:
-		cmp     dl, 80h
-		jne     short DiskReset ; ah=0, drive not present
-		mov     cx, HDSize      
-		mov     dx, cx
-		test    cx, cx
-		jz      short DiskReset ; ah=0, drive not present
+		call    DrvSel
+		jc      short DiskReset ; ah=0, drive not present
+		mov     ah, -1          ; diskette, no change line (exit1 negates AH)
+		test    dl, 80h
+		jz      short DiskGetTypeexit
+		call    DrvKSize
+		mov     cx, ax
+		mov     dx, ax
 		mov     ah, -3      ; HD present
 		shr     cx, 6
 		shl     dx, 10      ; CX:DX = HDSize * 1024
@@ -2576,12 +2589,17 @@ DiskGetTypeexit:
 		jmp     short   exit1        
 
 DiskExtInstCheck:
+		call    DrvSel
+		jc      short dxicnr
+		test    dl, 80h
+		jz      short dxicnr
 		xchg    bl, bh
 		mov     ah, -1
 		mov     cx, 1       ; extended disk access functions (AH=42h-44h,47h,48h) supported
-		cmp     dl, 80h
-		jne     short notready
 		jmp     short DiskGetTypeexit
+dxicnr:
+		mov     ah, 0aah        ; disk not ready (notready is out of short range)
+		ret
 
 DiskReset:
 DiskChanged:
@@ -2604,8 +2622,8 @@ DiskRead:
 DiskRead1:        
 		test    al, al
 		jz      short DiskReset
-		cmp     dl, 80h
-		jne     short notready
+		call    DrvSelRW
+		jc      short notready
 		mov     ah, 4
 		test    cl, 3fh
 		jz      short DiskReadend   ; bad sector 0
@@ -2626,7 +2644,9 @@ DiskRead1:
 DiskReadend:
 		ret
 
-HCStoLBA:       ; CX = {cyl[7:0], cyl[9:8], sect[5:0]}, DH = head. Returns DX:AX LBA
+HCStoLBA:       ; CX = {cyl[7:0], cyl[9:8], sect[5:0]}, DH = head, DL = drive. Returns DX:AX LBA
+		test    dl, 80h
+		jz      short HCStoLBAfd
 		mov     al, ch
 		mov     ah, cl
 		shr     ah, 6
@@ -2640,6 +2660,18 @@ HCStoLBA:       ; CX = {cyl[7:0], cyl[9:8], sect[5:0]}, DH = head. Returns DX:AX
 		add     ax, cx
 		adc     dx, 0
 		ret       
+HCStoLBAfd:     ; diskette 80/2/18: (cyl*2 + head)*18 + sect - 1
+		mov     al, ch
+		mov     ah, 0
+		add     ax, ax
+		add     al, dh
+		mov     dx, 18
+		mul     dx
+		and     cx, 3fh
+		dec     cx
+		add     ax, cx
+		adc     dx, 0
+		ret
 ;    unsigned int s = cs & 0x3f;
 ;    unsigned int c = ((cs & 0xc0) << 2) | (cs >> 8);
 ;    return (c*255l + h)*63l + s - 1l;
@@ -2652,20 +2684,24 @@ DiskReady:
 DiskRecalibrate:
 DiskDiag:
 DiskExtSeek:
-		cmp     word ptr HDSize, 0
-		je      short notready
-		cmp     dl, 80h
-		je      short DiskReset
+		call    DrvSel
+		jc      short notready
+		mov     ah, 0
+		ret
 notready:        
 		mov     ah, 0aah        ; disk not ready
 		ret
 
 DiskGetParams:
-		cmp     dl, 80h
+		call    DrvSel
 		mov     ah, 7
-		jne     short DiskReadend   ; ret
+		jc      short DiskReadend   ; ret
+		test    dl, 80h
+		jnz     short dgphd
+		jmp     DiskGetParamsFd
+dgphd:
 		mov     bl, 0   ; ???
-		mov     ax, HDSize
+		call    DrvKSize
 		mov     dx, ax
 		shl     ax, 10
 		shr     dx, 6
@@ -2682,7 +2718,8 @@ dgpok:
 		shl     al, 6
 		or      al, 3fh
 		mov     cx, ax
-		mov     dx, 0fe01h
+		mov     dh, 0feh
+		mov     dl, ds:[75h]    ; number of fixed disks
 		xor     ax, ax
 		ret        
 
@@ -2695,8 +2732,8 @@ DiskExtWrite:
 DiskExtRead:
 		mov     bp, sdread
 DiskExtRead1:
-		cmp     dl, 80h
-		jne     short notready
+		call    DrvSelRW
+		jc      short notready
 		push    es
 		push    ax
 		pusha
@@ -2720,11 +2757,16 @@ DiskExtRead1:
 		pop     es
 		ret
 
+dxgpnr:
+		mov     ah, 0aah        ; disk not ready (notready is out of short range)
+		ret
 DiskExtGetParams:
-		cmp     dl, 80h
-		jne     short notready
+		call    DrvSel
+		jc      short dxgpnr
+		test    dl, 80h
+		jz      short dxgpnr
 		push    ax
-		mov     ax, HDSize   
+		call    DrvKSize
 		mov     bp, sp
 		mov     ds, [bp+8]
 		xor     bp, bp
@@ -2757,6 +2799,165 @@ DiskExtEject:
 		ret
 
 int13   endp
+
+; ---- Tang Nano 20K port: A: (DL=00h) and D: (DL=81h) through sdc_pc_bridge
+; (ports 270h-277h, images mounted by the FPGA companion).
+; DrvSel: DL = drive. CF=1 if the drive has no image. For 00h/81h it also
+; selects the drive in sdc_pc_bridge. Preserves all registers.
+DrvSel:
+		cmp     dl, 80h
+		jne     short drvsel1
+		cmp     word ptr HDSize, 1      ; CF=1 if no C: image
+		ret
+drvsel1:
+		push    ax
+		push    dx
+		mov     al, dl
+		and     al, 7fh         ; 00h -> 0, 81h -> 1
+		cmp     dl, 81h
+		je      short drvsel2
+		test    dl, dl
+		stc
+		jnz     short drvsel3   ; neither 00h nor 81h
+drvsel2:
+		mov     dx, 271h
+		out     dx, al          ; select drive 0/1
+		dec     dx
+		in      al, dx          ; status, bit 4 = image mounted
+		test    al, 10h
+		stc
+		jz      short drvsel3
+		clc
+drvsel3:
+		pop     dx
+		pop     ax
+		ret
+
+; DrvSelRW: DrvSel, then for 00h/81h swap the sd* backend in BP for portrd/portwr
+DrvSelRW:
+		call    DrvSel
+		jc      short dsrw2
+		cmp     dl, 80h
+		je      short dsrw1
+		cmp     bp, offset sdwrite
+		mov     bp, offset portrd
+		jne     short dsrw1
+		mov     bp, offset portwr
+dsrw1:
+		clc
+dsrw2:
+		ret
+
+; DrvKSize: DL = 80h/81h (already selected) -> AX = size in 1024-sector units
+DrvKSize:
+		mov     ax, HDSize
+		cmp     dl, 80h
+		je      short drvks1
+		push    dx
+		mov     dx, 274h
+		in      al, dx          ; size[23:16]
+		mov     ah, al
+		dec     dx
+		in      al, dx          ; size[15:8]
+		pop     dx
+		shr     ax, 2           ; size >> 10
+drvks1:
+		ret
+
+; portrd/portwr: same contract as sdread/sdwrite (DX:AX sector, ES:BX buffer,
+; CX sectors, returns AX sectors done), drive already selected by DrvSel.
+portwr:
+		mov     bp, 2
+		jmp     short portrw
+portrd:
+		mov     bp, 1
+portrw:
+		push    es
+		push    cx
+prw1:
+		push    ax
+		push    dx
+		push    cx
+		mov     cx, dx
+		mov     dx, 272h        ; LBA
+		out     dx, al
+		inc     dx
+		mov     al, ah
+		out     dx, al
+		inc     dx
+		mov     al, cl
+		out     dx, al
+		inc     dx
+		mov     al, ch
+		out     dx, al
+		mov     dl, 70h         ; 270h
+		cld
+		cmp     bp, 2
+		jne     short prw2
+		mov     al, 3           ; write: reset buffer pointer, fill it, then 02h
+		out     dx, al
+		mov     dl, 77h
+		mov     cx, 256
+		push    ds
+		push    es
+		pop     ds
+		mov     si, bx
+		rep     outsw
+		pop     ds
+		mov     dl, 70h
+prw2:
+		mov     ax, bp
+		out     dx, al          ; 01h read / 02h write
+		xor     cx, cx
+		mov     si, 32          ; timeout: 32 * 65536 polls (~1-2 s)
+prw3:
+		in      al, dx
+		test    al, 1
+		loopnz  prw3            ; wait while busy
+		jz      short prw3ok
+		dec     si
+		jnz     short prw3
+		jmp     short prw5      ; still busy: give up
+prw3ok:
+		test    al, 4
+		jnz     short prw5      ; error
+		cmp     bp, 2
+		je      short prw4
+		mov     dl, 77h
+		mov     di, bx
+		mov     cx, 256
+		rep     insw
+prw4:
+		pop     cx
+		pop     dx
+		pop     ax
+		mov     si, es
+		add     si, 20h         ; next 512 bytes
+		mov     es, si
+		add     ax, 1
+		adc     dx, 0
+		loop    prw1
+		jmp     short prw6
+prw5:
+		pop     cx
+		pop     dx
+		pop     ax
+prw6:
+		pop     ax              ; requested
+		sub     ax, cx          ; done = requested - remaining
+		pop     es
+		ret
+
+DiskGetParamsFd:
+		mov     bl, 4           ; 1.44MB
+		mov     cx, 4f12h       ; last cylinder 79, 18 sectors
+		mov     dx, 0101h       ; last head 1, one diskette drive
+		push    cs
+		pop     es
+		mov     di, offset FloppyDPT
+		xor     ax, ax
+		ret
+FloppyDPT       db      0dfh, 2, 25h, 2, 18, 1bh, 0ffh, 6ch, 0f6h, 0fh, 8   ; 1.44MB
 
 
 OFFDX MACRO n
@@ -3517,7 +3718,7 @@ sloop:
 		db		0eah
 		dw		100h,0f000h
 
-booterrmsg db   'No boot device available, waiting on RS232 (115200bps, f000:100) ...', 13, 10, 0
+booterrmsg db   'No boot device, waiting on RS232...', 13, 10, 0
 int18 endp
 
 ; --------------------- INT 19h - OS Bootstrap loader ------------------
@@ -4367,6 +4568,7 @@ ENDIF
 		dw	2b5ch, 0c5fh, 0000h, 0000h ;56 - \ _ <94>  106JP Only
 
 ; ------------------------- POWER ON RESET -----------------------
+		.erre   ($ - biosmsg) LE 1ff0h, <BIOS code overlaps the reset vector>
 		org     0fff0h
 		
 		db      0eah
