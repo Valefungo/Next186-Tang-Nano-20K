@@ -185,7 +185,7 @@ Once you flash `FDOS-128M.img` to your MicroSD card, Windows/Linux/macOS will mo
 
 | Category | Command / File | Path on SD Card | Description |
 | :--- | :--- | :--- | :--- |
-| **Hardware EMS Driver** | `NEXTEMS.SYS` | `C:\NEXTEMS.SYS` | Custom **7 MB Hardware LIM EMS 4.0 driver** (uses FPGA I/O ports `0x260–0x268` and page frame `D000h`). Loaded by default in `CONFIG.SYS`. |
+| **Hardware EMS Driver** | `NEXTEMS.SYS` | `C:\NEXTEMS.SYS` | Custom **7040 KB Hardware LIM EMS 4.0 driver** (uses FPGA I/O ports `0x260–0x268` and page frame `E000h`; source [`src/nextems.asm`](src/nextems.asm), test [`src/ems4test.asm`](src/ems4test.asm) = `EMS4TEST.COM`). Loaded by default in `CONFIG.SYS`. |
 | **EMS Toggle Scripts** | `EMS_ON`<br>`EMS_OFF` | `C:\EMS_ON.BAT`<br>`C:\EMS_OFF.BAT` | Quickly switch `CONFIG.SYS` between 7 MB Hardware EMS mode and pure conventional memory mode (reboot after running). |
 | **Mouse Driver** | `CTMOUSE`<br>`CTMOUSE /P` | `C:\CTMOUSE.EXE`<br>`C:\BIN\CTMOUSE.EXE` | **CuteMouse PS/2 mouse driver** (`INT 33h`). Loaded automatically by `AUTOEXEC.BAT` at boot; works with USB mice via the RP2040 FPGA Companion. |
 | **Hardware Scancode Switcher** | `SETKBD 1`<br>`SETKBD 0` | `C:\SETKBD.COM`<br>`C:\BIN\SETKBD.COM` | Toggles the FPGA's hardware Scancode Set 2 ↔ Set 1 translator in `KB_8042.v`:<br>• `SETKBD 0`: Native AT Set 2 (default for Next186 BIOS / DOS prompt)<br>• `SETKBD 1`: Hardware PC/XT Set 1 translation (run **before** launching **Windows 3.0** or games that hook `INT 09h` directly!) |
@@ -227,7 +227,7 @@ Once you flash `FDOS-128M.img` to your MicroSD card, Windows/Linux/macOS will mo
 
 > [!NOTE]
 > **3. Managing 7 MB Hardware EMS & Video Modes (`EMS_ON` / `EMS_OFF`, `SET80`)**
-> - **Expanded Memory (EMS):** `C:\NEXTEMS.SYS` is loaded by default in `CONFIG.SYS`, providing **7 MB of zero-copy Hardware LIM EMS 4.0** (page frame at `D000h`, controlled via I/O ports `0x260–0x268`). Run **`EMSTEST`** to test all 448 hardware pages. If a specific real-mode program conflicts with the `D000h` page frame, run **`EMS_OFF`** and press **S2** to reboot without EMS; run **`EMS_ON`** and reboot to re-enable it.
+> - **Expanded Memory (EMS):** `C:\NEXTEMS.SYS` is loaded by default in `CONFIG.SYS`, providing **7040 KB of zero-copy Hardware LIM EMS 4.0** (page frame at `E000h`, controlled via I/O ports `0x260–0x268`). Run **`EMS4TEST`** to test the EMS 4.0 functions. If a specific real-mode program conflicts with the `E000h` page frame, run **`EMS_OFF`** and press **S2** to reboot without EMS; run **`EMS_ON`** and reboot to re-enable it.
 > - **Blind Text Mode Recovery (`SET80`):** If a game crashes and leaves the display stuck in graphics mode, type **`SET80`** and press `Enter` to restore standard `80x25` text mode.
 > - **Note on Early *Wolfenstein 3D* Testing:** Before hardware Set-1 translation was added to `KB_8042.v`, *Wolfenstein 3D* was initially tested by unpacking `WOLF3D.EXE` from `LZEXE` and patching a software Set-2 → Set-1 lookup table into its unused analog joystick routines (`0x195D9`, launched with `-nojoys`). With `KB_8042.v`'s hardware translator (`SETKBD 1`) and the fixed CRTC vertical blanking latch (`Port 0x3DA` bit 3 in `src/vga.v`), standard unpatched games and Windows 3.0 work cleanly!
 
@@ -307,8 +307,9 @@ Below is a module-by-module engineering breakdown of every modification made com
 - **Files:** [`src/ems_map.v`](src/ems_map.v), [`src/system.v`](src/system.v), [`src/nextems.asm`](src/nextems.asm) (`NEXTEMS.SYS`)
 - **What changed:**
   - While the Next186 BIU already had internal hooks at `0xD0000–0xDFFFF`, a dedicated **Hardware LIM EMS 4.0 Page Frame Mapper** ([`src/ems_map.v`](src/ems_map.v)) was added ahead of the cache/SDRAM controller, together with the custom DOS device driver **`NEXTEMS.SYS`**.
-  - Exposes I/O ports **`0x0260`, `0x0262`, `0x0264`, `0x0266`** (four 16 KB physical page registers for the `64 KB` page frame at segment `D000h:0000–DFFFh`) and **`0x0268`** (global EMS enable flag).
-  - Maps logical EMS pages `0x0040–0x01FF` (`448 × 16 KB = 7,168 KB = 7 MB`) into the upper 7 MB of the Tang Nano 20K's 8 MB SDRAM (`0x100000–0x7FFFFF`), leaving the bottom 1 MB (`0x00000–0xFFFFF`) untouched for conventional RAM, VGA VRAM, and BIOS shadow RAM.
+  - Exposes I/O ports **`0x0260`, `0x0262`, `0x0264`, `0x0266`** (four 16 KB physical page registers for the `64 KB` page frame at segment `E000h:0000–EFFFh`; bit 1 of `0x0268` would move it to `D000h`, the driver does not use that) and **`0x0268`** (global EMS enable flag).
+  - The hardware can map SDRAM pages `0x0040–0x01FF` (`0x100000–0x7FFFFF`). `NEXTEMS.SYS` keeps pages `0x50–0x57` out of its pool: they are physical segments `14h`/`15h`, which the BIOS memory map puts behind `E000h` and `F000h`, and pages `0x50–0x53` are what an unmapped window shows. That leaves 440 pages (`7040 KB`).
+  - `NEXTEMS.SYS` implements LIM EMS 4.0 (functions `40h–5Dh` except `55h`/`56h`) and makes INT 15h `AH=88h` return 0 KB, since the BIOS's extended memory is the same SDRAM.
 
 ### 4. Video Subsystem: VGA, EGA Planar Fix & Hardware CGA Emulation
 - **Files:** [`src/vga.v`](src/vga.v), [`src/Next186_SoC.v`](src/Next186_SoC.v), [`src/gowin_dpb/gowin_dpb_dac.v`](src/gowin_dpb/gowin_dpb_dac.v)
