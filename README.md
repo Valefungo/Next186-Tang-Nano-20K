@@ -309,7 +309,7 @@ Below is a module-by-module engineering breakdown of every modification made com
   - While the Next186 BIU already had internal hooks at `0xD0000–0xDFFFF`, a dedicated **Hardware LIM EMS 4.0 Page Frame Mapper** ([`src/ems_map.v`](src/ems_map.v)) was added ahead of the cache/SDRAM controller, together with the custom DOS device driver **`NEXTEMS.SYS`**.
   - Exposes I/O ports **`0x0260`, `0x0262`, `0x0264`, `0x0266`** (four 16 KB physical page registers for the `64 KB` page frame at segment `E000h:0000–EFFFh`; bit 1 of `0x0268` would move it to `D000h`, the driver does not use that) and **`0x0268`** (global EMS enable flag).
   - The hardware can map SDRAM pages `0x0040–0x01FF` (`0x100000–0x7FFFFF`). `NEXTEMS.SYS` keeps pages `0x50–0x57` out of its pool: they are physical segments `14h`/`15h`, which the BIOS memory map puts behind `E000h` and `F000h`, and pages `0x50–0x53` are what an unmapped window shows. That leaves 440 pages (`7040 KB`).
-  - `NEXTEMS.SYS` implements LIM EMS 4.0 (functions `40h–5Dh` except `55h`/`56h`) and makes INT 15h `AH=88h` return 0 KB, since the BIOS's extended memory is the same SDRAM.
+  - `NEXTEMS.SYS` implements LIM EMS 4.0 (functions `40h–5Dh`, including map-and-jump/call `55h`/`56h`; only the obsolete 3.x calls `49h`/`4Ah` are absent) and makes INT 15h `AH=88h` return 0 KB, since the BIOS's extended memory is the same SDRAM.
 
 ### 4. Video Subsystem: VGA, EGA Planar Fix & Hardware CGA Emulation
 - **Files:** [`src/vga.v`](src/vga.v), [`src/Next186_SoC.v`](src/Next186_SoC.v), [`src/gowin_dpb/gowin_dpb_dac.v`](src/gowin_dpb/gowin_dpb_dac.v)

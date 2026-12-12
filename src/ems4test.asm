@@ -578,8 +578,109 @@ have_emm:
     call expect_ok
     call done_test
 
-; --- 18: release everything; INT 15h AH=88h hides extended memory
+; --- 18: 56h/55h, call and jump into code in expanded memory
     TEST 18
+    mov [mc_newp+2], cs         ; far pointers of the descriptors
+    mov [mc_oldp+2], cs
+    mov [mcb_newp+2], cs
+    mov [mcb_oldp+2], cs
+    mov [mj_listp+2], cs
+    mov [mjb_listp+2], cs
+    mov ah, 43h
+    mov bx, 2
+    EMMOK
+    mov [hD], dx
+    mov ax, 4400h               ; page 0 = code
+    xor bx, bx
+    EMMOK
+    push es
+    push 0E000h
+    pop es
+    xor di, di
+    mov si, ems_code
+    mov cx, ems_code_len
+    rep movsb
+    mov [es:ems_jseg], cs
+    pop es
+    mov ax, 4400h               ; page 1 = marker
+    mov bx, 1
+    mov dx, [hD]
+    EMMOK
+    push es
+    push 0E000h
+    pop es
+    mov word [es:0], 0BEEFh
+    pop es
+    mov ax, 5602h
+    EMMOK
+    cmp bx, 30
+    call expect_eq
+    ; call E400:0000 with page 0 in slot 1; on return page 1 goes there
+    mov [save_sp], sp
+    mov ax, 5600h
+    mov dx, [hD]
+    mov cx, 5A5Ah
+    mov si, mc_struct
+    mov di, 2222h
+    xor bx, bx
+    int 67h
+    call expect_ok
+    cmp sp, [save_sp]
+    call expect_eq
+    cmp bx, 0A5A5h              ; the code ran (BX = NOT CX)
+    call expect_eq
+    cmp di, 2222h
+    call expect_eq
+    cmp si, mc_struct
+    call expect_eq
+    mov ax, 0E400h
+    mov word [want], 0BEEFh
+    push es
+    mov es, ax
+    cmp word [es:0], 0BEEFh
+    pop es
+    call expect_eq
+    ; invalid old list: error, nothing called
+    mov ax, 5600h
+    mov dx, [hD]
+    mov cx, 5A5Ah
+    mov si, mcb_struct
+    xor bx, bx
+    int 67h
+    test bx, bx
+    call expect_eq
+    mov bl, 8Ah
+    call expect_err
+    mov ax, 5603h
+    EMMERR 8Fh
+    ; too many entries
+    mov ax, 5501h
+    mov dx, [hD]
+    mov si, mjb_struct
+    EMMERR 8Bh
+    ; jump to E800:0010 with page 0 at segment E800h; it jumps to back55
+    mov [save_sp], sp
+    mov ax, 5501h
+    mov dx, [hD]
+    mov cx, 1234h
+    mov si, mj_struct
+    int 67h
+    call fail                   ; only reached on error
+    jmp short after55
+back55:
+    call expect_ok
+    cmp bx, 0EDCBh
+    call expect_eq
+    cmp sp, [save_sp]
+    call expect_eq
+after55:
+    mov ah, 45h
+    mov dx, [hD]
+    EMMOK
+    call done_test
+
+; --- 19: release everything; INT 15h AH=88h hides extended memory
+    TEST 19
     mov ah, 45h
     mov dx, [hA]
     EMMOK
@@ -899,6 +1000,45 @@ mm_segs     dw 7, 0E400h, 9, 0E800h
 mm_badseg   dw 1, 0D000h
 pm_list     dw 2, 0E000h, 0E800h
 
+; code copied to EMS page 0: +0 called by 56h, +10h reached by 55h
+ems_code:
+    mov bx, cx
+    not bx
+    retf
+    times 10h - ($ - ems_code) db 90h
+    mov bx, cx
+    not bx
+    db 0EAh                     ; jmp far back55
+    dw back55
+ems_jseg    equ $ - ems_code
+    dw 0
+ems_code_len equ $ - ems_code
+
+; 56h descriptors: target, new count, new list, old count, old list, reserved
+mc_struct   dw 0, 0E400h
+            db 1
+mc_newp     dw mc_new, 0
+            db 1
+mc_oldp     dw mc_old, 0
+            dw 0, 0, 0, 0
+mcb_struct  dw 0, 0E400h
+            db 1
+mcb_newp    dw mc_new, 0
+            db 1
+mcb_oldp    dw mc_oldbad, 0
+            dw 0, 0, 0, 0
+mc_new      dw 0, 1                         ; page 0 -> slot 1
+mc_old      dw 1, 1                         ; page 1 -> slot 1
+mc_oldbad   dw 99, 1
+; 55h descriptors: target, count, list
+mj_struct   dw 10h, 0E800h
+            db 1
+mj_listp    dw mj_list, 0
+mjb_struct  dw 10h, 0E800h
+            db 5
+mjb_listp   dw mj_list, 0
+mj_list     dw 0, 0E800h                    ; page 0 at segment E800h
+
 mv_desc:
 mv_len      dd 0
 mv_st       db 0
@@ -918,6 +1058,8 @@ free0       dw 0
 hA          dw 0
 hB          dw 0
 hC          dw 0
+hD          dw 0
+save_sp     dw 0
 want        dw 0
 buf1        dw 0
 buf2        dw 0

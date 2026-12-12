@@ -98,10 +98,21 @@ mv_xchg         db 0
 mv_status       db 0
 mv_ports        times 4 dw 0
 
+; AH=55h/56h state. Map lists are copied here first: the caller's lists may
+; live in a window the call itself remaps.
+ml_end          db 2                    ; map_list passes: 1 = check only, 2 = check + map
+ml_buf          times 4 * 4 db 0        ; new map list (logical, slot/segment) pairs
+ml_old          times 4 * 4 db 0        ; AH=56h list mapped again on return
+mc_target       dd 0
+mc_mode         db 0                    ; 0 = slot numbers, 1 = segments
+mc_newcnt       dw 0
+mc_oldcnt       dw 0
+CALL_STACK      equ 30                  ; AH=56h stack use, see fn56
+
 fn_table:
     dw  fn40, fn41, fn42, fn43, fn44, fn45, fn46, fn47
     dw  fn48, fn_bad, fn_bad, fn4B, fn4C, fn4D, fn4E, fn4F
-    dw  fn50, fn51, fn52, fn53, fn54, fn_bad, fn_bad, fn57
+    dw  fn50, fn51, fn52, fn53, fn54, fn55, fn56, fn57
     dw  fn58, fn59, fn5A, fn5B, fn5C, fn5D
 
 ; ---------------------------------------------------------------------------
@@ -243,9 +254,23 @@ seg2slot:
 ; AL = slot, BX = logical page (0FFFFh = unmap), DX = handle -> AH = status
 ; Preserves everything but AX.
 map_one:
-    push bx
     push cx
     push dx
+    call xlate_one
+    jc .ret
+    mov dx, cx
+    out dx, ax
+    xor ah, ah
+.ret:
+    pop dx
+    pop cx
+    ret
+
+; AL = slot, BX = logical page (0FFFFh = unmap), DX = handle ->
+; CF = 0: AX = SDRAM page, CX = page register port; CF = 1: AH = status.
+; Preserves BX, DX, SI, DI.
+xlate_one:
+    push bx
     push si
     push di
     cmp al, 3
@@ -256,7 +281,7 @@ map_one:
     jne .map
     mov ax, UNMAP_PAGE
     add ax, cx
-    jmp short .out
+    jmp short .port
 .map:
     mov di, bx
     call check_handle
@@ -267,24 +292,111 @@ map_one:
     shl di, 1
     mov ax, [ptab + di]
     call pool2hw
-.out:
-    mov dx, EMS_PORT_P0
-    add dx, cx
-    add dx, cx
-    out dx, ax
-    xor ah, ah
+.port:
+    shl cx, 1
+    add cx, EMS_PORT_P0
+    clc
     jmp short .ret
 .badlog:
     mov ah, 8Ah                 ; logical page out of range
+    stc
     jmp short .ret
 .badslot:
     mov ah, 8Bh                 ; bad physical page
+    stc
 .ret:
     pop di
     pop si
-    pop dx
-    pop cx
     pop bx
+    ret
+
+; ES:BX -> (count byte, far pointer to the list); DI = buffer in CS.
+; Copies the list -> CX = entries; CF = 1, AH = 8Bh if more than 4.
+; Preserves ES, BX, DI.
+fetch_list:
+    mov cl, [es:bx]
+    xor ch, ch
+    cmp cx, 4
+    ja .bad
+    push ds
+    push es
+    push si
+    push di
+    push cx
+    lds si, [es:bx+1]
+    push cs
+    pop es
+    shl cx, 1
+    rep movsw
+    pop cx
+    pop di
+    pop si
+    pop es
+    pop ds
+    clc
+    ret
+.bad:
+    mov ah, 8Bh
+    stc
+    ret
+
+; Map CX (logical page, slot or segment) pairs at ES:DI for handle DX;
+; BL = 0: slot numbers, 1: segments. Every entry is checked before the
+; first one is mapped (with [ml_end] = 1 nothing is mapped).
+; -> CF = 0, AH = 0, or CF = 1, AH = status. Preserves BX, CX, DX, SI, DI.
+check_list:
+    mov byte [ml_end], 1
+    call map_list
+    mov byte [ml_end], 2
+    ret
+map_list:
+    push bx
+    xor bh, bh                  ; pass: 0 check, 1 map
+.pass:
+    push di
+    push cx
+    jcxz .pass_done
+.l: push cx
+    mov ax, [es:di+2]
+    test bl, bl
+    jz .slot
+    call seg2slot
+    jc .err
+.slot:
+    cmp ax, 3
+    ja .badslot
+    push bx
+    mov bx, [es:di]
+    call xlate_one
+    pop bx
+    jc .err
+    test bh, bh
+    jz .next
+    push dx
+    mov dx, cx
+    out dx, ax
+    pop dx
+.next:
+    pop cx
+    add di, 4
+    loop .l
+.pass_done:
+    pop cx
+    pop di
+    inc bh
+    cmp bh, [ml_end]
+    jb .pass
+    pop bx
+    xor ah, ah                  ; also CF = 0
+    ret
+.badslot:
+    mov ah, 8Bh
+.err:
+    pop cx
+    pop cx
+    pop di
+    pop bx
+    stc
     ret
 
 ; ES:DI <- the 4 page registers (8 bytes); DI advances. Preserves AX, DX.
@@ -986,6 +1098,170 @@ fn54:
     mov word [bp+F_BX], MAXH
     xor ah, ah
     ret
+
+; 55h: map and jump. AL = 0: slot numbers, 1: segments; DX = handle;
+; DS:SI -> target (dd), map count (db), map list (dd). On success control
+; goes to the target with every register as on entry except AX (AH = 0).
+fn55:
+    cmp al, 1
+    ja bad_sub
+    mov dx, [bp+F_DX]
+    call check_handle
+    jc .ret
+    push ax                     ; AL = mode
+    mov es, [bp+F_DS]
+    mov bx, [bp+F_SI]
+    mov ax, [es:bx]
+    mov [mc_target], ax
+    mov ax, [es:bx+2]
+    mov [mc_target+2], ax
+    add bx, 4
+    mov di, ml_buf
+    call fetch_list
+    pop bx                      ; BL = mode (flags kept)
+    jc .ret
+    push cs
+    pop es
+    call map_list
+    jc .ret
+    mov ax, [mc_target]         ; the IRET goes to the target
+    mov [bp+18], ax
+    mov ax, [mc_target+2]
+    mov [bp+20], ax
+    xor ah, ah
+.ret:
+    ret
+
+; 56h: map and call. AL = 0: slot numbers, 1: segments, 2: stack space
+; (BX); DX = handle; DS:SI -> target (dd), new map count (db), new map
+; list (dd), old map count (db), old map list (dd), 8 reserved bytes.
+; The new map is mapped and the target is called with every register as on
+; entry except AX; its RETF lands in call_ret, which maps the old list and
+; returns to the caller with the target's registers and AH = status.
+;
+; Caller's stack while the target runs (CALL_STACK = 30 bytes, from the
+; target's SP up to the caller's SP before INT 67h):
+;   +0  call_ret (far)    +4  handle    +6  old count (lo), mode (hi)
+;   +8  old list (16)     +24 caller IP, CS, FLAGS (the INT 67h frame)
+fn56:
+    cmp al, 2
+    ja bad_sub
+    jne .call
+    mov word [bp+F_BX], CALL_STACK
+    xor ah, ah
+    ret
+.call:
+    mov dx, [bp+F_DX]
+    call check_handle
+    jc .ret
+    mov [mc_mode], al
+    mov es, [bp+F_DS]
+    mov bx, [bp+F_SI]
+    mov ax, [es:bx]
+    mov [mc_target], ax
+    mov ax, [es:bx+2]
+    mov [mc_target+2], ax
+    add bx, 4
+    mov di, ml_buf
+    call fetch_list
+    jc .ret
+    mov [mc_newcnt], cx
+    add bx, 5
+    mov di, ml_old
+    call fetch_list
+    jc .ret
+    mov [mc_oldcnt], cx
+    push cs
+    pop es
+    mov bl, [mc_mode]
+    call check_list             ; the old list must be valid as well
+    jc .ret
+    mov di, ml_buf
+    mov cx, [mc_newcnt]
+    call map_list
+    jc .ret
+    ; Build the frame below the INT 67h frame (bp+18). The register frame
+    ; moves from bp+0 to bp-30; SP goes there first so nothing pushed
+    ; afterwards can land on the words being written.
+    mov sp, bp
+    sub sp, 30
+    xor si, si
+.regs:
+    mov ax, [bp+si]
+    mov [bp+si-30], ax
+    inc si
+    inc si
+    cmp si, 18
+    jb .regs
+    xor si, si
+.old:
+    mov ax, [ml_old + si]
+    mov [bp+si+2], ax
+    inc si
+    inc si
+    cmp si, 16
+    jb .old
+    mov al, [mc_oldcnt]
+    mov ah, [mc_mode]
+    mov [bp+0], ax
+    mov [bp-2], dx              ; handle
+    mov word [bp-6], call_ret
+    mov [bp-4], cs
+    mov ax, [mc_target]         ; IRET frame to the target, caller's flags
+    mov [bp-12], ax
+    mov ax, [mc_target+2]
+    mov [bp-10], ax
+    mov ax, [bp+22]
+    mov [bp-8], ax
+    mov byte [bp-30+F_AH], 0
+    pop ax
+    pop bx
+    pop cx
+    pop dx
+    pop si
+    pop di
+    pop bp
+    pop es
+    pop ds
+    iret
+.ret:
+    ret
+
+; The target's RETF of AH=56h comes here, SP -> handle (see fn56).
+call_ret:
+    cli
+    push ds
+    push es
+    push bp
+    push di
+    push si
+    push dx
+    push cx
+    push bx
+    push ax
+    mov bp, sp
+    push cs
+    pop ds
+    mov dx, [bp+18]             ; handle
+    mov cx, [bp+20]
+    mov bl, ch                  ; mode
+    xor ch, ch                  ; old count
+    push ss
+    pop es
+    lea di, [bp+22]             ; old list
+    call map_list
+    mov [bp+F_AH], ah
+    pop ax
+    pop bx
+    pop cx
+    pop dx
+    pop si
+    pop di
+    pop bp
+    pop es
+    pop ds
+    add sp, 20                  ; handle, count/mode, old list
+    iret                        ; INT 67h frame: back to the caller
 
 ; 58h: mappable physical address array: 0 to ES:DI, 1 count only
 fn58:
