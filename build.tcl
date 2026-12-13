@@ -3,6 +3,7 @@
 
 open_project Next186_S_20K.gprj
 set_option -top_module Next186_SoC
+set_option -place_option 1
 set_option -verilog_std sysv2017
 set_option -rw_check_on_ram 1
 set_option -use_sspi_as_gpio 1

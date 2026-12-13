@@ -1688,6 +1688,15 @@ wire wrreq = (!crw && sys_rd_data_valid && !col_counter[4]);
 				vga_lnbytecount <= 0;
 				vga_ddr_row_count <= 0;
 				vga_repln_count <= 0;
+				// Restart the fetch at the top of the frame too. Before vsync
+				// the prefetcher has already wrapped (s_vga_endframe) and run a
+				// few lines into the next frame; vsync drains those from the
+				// FIFO (RdEn below) but the address stayed there, so every
+				// frame started that many lines late and the last lines showed
+				// what lies past the screen (VGA.DRV's off-screen buffers at
+				// 640x480). Text mode hid it: a fetched row serves 16 lines.
+				vga_ddr_row_col <= {{1'b0, scraddr_mctr2[15:13]} + (vgatext[0] ? 4'b0111 : 4'b0100), scraddr_mctr2[12:0]};
+				s_vga_endscanline <= 1'b0;
 			end else begin
 				// Keep issuing VGA read commands while the write-side FIFO is not
 				// almost full.  The mem_controller itself holds one request until
