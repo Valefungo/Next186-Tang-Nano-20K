@@ -94,6 +94,7 @@ module hid_pc (
         7'h2F: hid2set2 = 9'h054; // [ {
         7'h30: hid2set2 = 9'h05B; // ] }
         7'h31: hid2set2 = 9'h05D; // \ |
+        7'h32: hid2set2 = 9'h05D; // ISO key next to Enter (Italian: ù §), same code as \ |
         7'h33: hid2set2 = 9'h04C; // ; :
         7'h34: hid2set2 = 9'h052; // ' "
         7'h35: hid2set2 = 9'h00E; // ` ~
@@ -117,29 +118,30 @@ module hid_pc (
         7'h45: hid2set2 = 9'h007; // F12
 
         // Print / Scroll / Pause (partial – Pause is special sequence)
-        7'h46: hid2set2 = 9'h07C; // Print Screen
+        7'h46: hid2set2 = 9'h17C; // Print Screen (E0 7C; real keyboards also send E0 12 first)
         7'h47: hid2set2 = 9'h07E; // Scroll Lock
         // 7'h48 Pause/Break is multi-byte, ignored for now
 
-        // Navigation cluster (mapped directly to standard non-E0 scancodes for PC/XT compatibility)
-        7'h49: hid2set2 = 9'h070; // Insert  (70)
-        7'h4A: hid2set2 = 9'h06C; // Home    (6C)
-        7'h4B: hid2set2 = 9'h07D; // Page Up (7D)
-        7'h4C: hid2set2 = 9'h071; // Delete  (71)
-        7'h4D: hid2set2 = 9'h069; // End     (69)
-        7'h4E: hid2set2 = 9'h07A; // Page Dn (7A)
-        7'h4F: hid2set2 = 9'h074; // Right   (74)
-        7'h50: hid2set2 = 9'h06B; // Left    (6B)
-        7'h51: hid2set2 = 9'h072; // Down    (72)
-        7'h52: hid2set2 = 9'h075; // Up      (75)
+        // Navigation cluster: E0 + keypad code, as on a real 101/102-key
+        // keyboard, so it works with NumLock on and is told apart from the keypad
+        7'h49: hid2set2 = 9'h170; // Insert  (E0 70)
+        7'h4A: hid2set2 = 9'h16C; // Home    (E0 6C)
+        7'h4B: hid2set2 = 9'h17D; // Page Up (E0 7D)
+        7'h4C: hid2set2 = 9'h171; // Delete  (E0 71)
+        7'h4D: hid2set2 = 9'h169; // End     (E0 69)
+        7'h4E: hid2set2 = 9'h17A; // Page Dn (E0 7A)
+        7'h4F: hid2set2 = 9'h174; // Right   (E0 74)
+        7'h50: hid2set2 = 9'h16B; // Left    (E0 6B)
+        7'h51: hid2set2 = 9'h172; // Down    (E0 72)
+        7'h52: hid2set2 = 9'h175; // Up      (E0 75)
 
         // Numpad
         7'h53: hid2set2 = 9'h077; // Num Lock
-        7'h54: hid2set2 = 9'h04A; // KP /    (4A)
+        7'h54: hid2set2 = 9'h14A; // KP /    (E0 4A)
         7'h55: hid2set2 = 9'h07C; // KP *
         7'h56: hid2set2 = 9'h07B; // KP -
         7'h57: hid2set2 = 9'h079; // KP +
-        7'h58: hid2set2 = 9'h05A; // KP Enter(5A)
+        7'h58: hid2set2 = 9'h15A; // KP Enter(E0 5A)
         7'h59: hid2set2 = 9'h069; // KP 1
         7'h5A: hid2set2 = 9'h072; // KP 2
         7'h5B: hid2set2 = 9'h07A; // KP 3
@@ -153,17 +155,18 @@ module hid_pc (
         7'h63: hid2set2 = 9'h071; // KP .
 
         // Application / menu key
-        7'h65: hid2set2 = 9'h02F; // App     (2F)
+        7'h64: hid2set2 = 9'h061; // ISO key next to left Shift (Italian: < >)
+        7'h65: hid2set2 = 9'h12F; // App     (E0 2F)
 
         // Modifiers – Companion sends 0x68+i for the 8 modifier bits
         7'h68: hid2set2 = 9'h014; // L-Ctrl  (Set 2: 14h)
         7'h69: hid2set2 = 9'h012; // L-Shift (Set 2: 12h)
         7'h6A: hid2set2 = 9'h011; // L-Alt   (Set 2: 11h)
-        7'h6B: hid2set2 = 9'h01F; // L-GUI   (1F)
-        7'h6C: hid2set2 = 9'h014; // R-Ctrl  (14h)
+        7'h6B: hid2set2 = 9'h11F; // L-GUI   (E0 1F)
+        7'h6C: hid2set2 = 9'h114; // R-Ctrl  (E0 14)
         7'h6D: hid2set2 = 9'h059; // R-Shift
-        7'h6E: hid2set2 = 9'h011; // R-Alt   (11h)
-        7'h6F: hid2set2 = 9'h027; // R-GUI   (27)
+        7'h6E: hid2set2 = 9'h111; // R-Alt / AltGr (E0 11)
+        7'h6F: hid2set2 = 9'h127; // R-GUI   (E0 27)
 
         default: hid2set2 = 9'h000;
       endcase

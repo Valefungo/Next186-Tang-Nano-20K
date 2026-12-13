@@ -158,6 +158,7 @@ module KB_Mouse_8042(
 				8'h5A: set2to1 = 8'h1C; // Enter
 				8'h5B: set2to1 = 8'h1B; // ] }
 				8'h5D: set2to1 = 8'h2B; // \ |
+				8'h61: set2to1 = 8'h56; // ISO key next to left Shift
 				8'h66: set2to1 = 8'h0E; // Backspace
 				8'h69: set2to1 = 8'h4F; // KP 1 / End
 				8'h6B: set2to1 = 8'h4B; // KP 4 / Left
@@ -325,13 +326,10 @@ module KB_Mouse_8042(
 				auto_mouse_q[2] <= auto_mouse_q[3];
 				auto_mouse_len <= auto_mouse_len - 1'b1;
 			end else if (inj_n != 4'd0 && inj_gap == 16'd0) begin
+				// Translation as on a real 8042: F0 becomes bit 7 of the next
+				// code, E0/E1 prefixes pass unchanged (set2to1 default)
 				if (translate_en && (inj_q[inj_r] == 8'hF0)) begin
 					set1_break <= 1'b1;
-					inj_r <= inj_r + 3'd1;
-					inj_n <= inj_n - 4'd1;
-				end else if (translate_en && (inj_q[inj_r] == 8'hE0 || inj_q[inj_r] == 8'hE1)) begin
-					// Drop E0/E1 prefix under XT Set 1 translation:
-					// Standard PC/XT (84-key) drivers do not recognize E0 and treat it as break code 0x60
 					inj_r <= inj_r + 3'd1;
 					inj_n <= inj_n - 4'd1;
 				end else begin
@@ -353,8 +351,6 @@ module KB_Mouse_8042(
 			end else if (kb_data_out_ready & ~rd_kb & ~cmdbyte[2]) begin
 				if (translate_en && (kb_data == 8'hF0)) begin
 					set1_break <= 1'b1;
-					rd_kb <= 1'b1;
-				end else if (translate_en && (kb_data == 8'hE0 || kb_data == 8'hE1)) begin
 					rd_kb <= 1'b1;
 				end else begin
 					OBF <= 1'b1;

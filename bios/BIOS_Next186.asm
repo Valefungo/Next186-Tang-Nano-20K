@@ -50,8 +50,11 @@
 .code
 
 ;SCANCODE0   equ 1 ; (off: US layout)	; Modefai 101US -> 106JP
-;SCANCODE1   equ 1
-SCANCODE2   equ 1
+; Set 1 scan codes, as on a real AT: the keyboard (companion + hid_pc.v)
+; speaks Set 2 and the 8042 translates it to Set 1 (command byte bit 6),
+; so programs reading port 60h (Windows, KEYB, games) see what they expect.
+SCANCODE1   equ 1
+;SCANCODE2   equ 1
 
 ;-------------------------- BIOS data area (BDA) -----------------
 ;40:0000   2  Base port address of first RS-232 adapter (COM1) See COM Ports
@@ -336,8 +339,9 @@ kbi2:
 		jne     short nokb
 		call    getps2byte
 		cmp     al, 83h
-; set scan code 1
-IFDEF SCANCODE1
+; set scan code 1 in the keyboard itself (Next186 original, for a plain
+; PS/2 keyboard): not used, the 8042 translates (see the command byte below)
+IFDEF SCANCODE1_KBD
 		jne     short nokb
 		mov     ah, 0f0h    ; kb scan set
 		call    sendcmd   
@@ -385,7 +389,11 @@ mouseok:
 		mov     al, 20h
 		out     64h, al
 		in      al, 60h
+IFDEF SCANCODE1
+		or      al, 43h     ; + Set 2 -> Set 1 translation
+ELSE
 		or      al, 3
+ENDIF
 		mov     ah, al
 		mov     al, 60h
 		out     64h, al
@@ -4418,7 +4426,7 @@ KeyIndex:
 		db	0, 53,  0, 40, 41, 39, 46, 38    ;38-3f
 		db 45, 90, 44, 79, 43,  0, 89, 29    ;40-47
 		db 34, 36, 86, 28, 37, 33, 84, 27    ;48-4f
-		db 32, 35, 30, 31,  0,  0,	0, 83    ;50-57  
+		db 32, 35, 30, 31,  0,  0, 91, 83    ;50-57  56 (102-key ISO key next to left Shift) = \ |
 		db 42
 E0KeyList:
 	db	35h, 1ch, 4fh, 4bh, 47h, 52h, 53h, 50h, 4dh, 48h, 51h, 49h 
